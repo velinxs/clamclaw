@@ -1,0 +1,32 @@
+version: 1
+filesystem_policy:
+  include_workdir: true
+  read_only: [/bin, /usr, /lib, /proc, /dev/urandom, /etc, /var/log]
+  read_write: [/tmp, /dev/null]
+landlock:
+  compatibility: best_effort
+network_middlewares:
+  spike-guard:
+    middleware: content-guard-example
+    order: 10
+    on_error: fail_closed
+    config:
+      mode: redact
+      terms: ["prototype-secret"]
+      replacement: "[FILTERED]"
+    endpoints:
+      include: ["httpbin.org"]
+network_policies:
+  httpbin_anything:
+    name: httpbin POST /anything, curl only
+    endpoints:
+      - host: httpbin.org
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow:
+              method: POST
+              path: /anything
+    binaries:
+      - path: /usr/bin/curl

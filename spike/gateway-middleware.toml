@@ -1,0 +1,8 @@
+# Appended to gateway.toml for Task 3. In host networking mode the supervisor
+# and gateway both reach the service on loopback.
+[[openshell.supervisor.middleware]]
+name = "content-guard-example"
+grpc_endpoint = "http://127.0.0.1:50051"
+allow_insecure_transport = true
+max_payload_bytes = 262144
+timeout = "500ms"

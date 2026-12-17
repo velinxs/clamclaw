@@ -35,3 +35,17 @@ Gotchas found:
 - `openshell sandbox create` cannot combine `--upload` with a command; pass small scripts inline.
 - In this environment the supervisor needs `proxy_connect_by_hostname = true` (the agent proxy rejects CONNECT to raw IPs). Not needed on a normal host.
 - Logs: `openshell logs <sandbox>` shows OCSF lines (`NET:OPEN`, `HTTP:GET/POST` with ALLOWED/DENIED). Good on-camera evidence.
+
+## Task 3: Custom middleware sees decrypted HTTPS (2026-12-17): PASS
+
+Service: NVIDIA `examples/supervisor-middleware-content-guard` at tag v0.1.9 (`ce58cf8`), built with `cargo build --release` (about 2 minutes; needs `protoc`). Run on `0.0.0.0:50051`. Registration: `spike/gateway-middleware.toml` appended to the gateway config (`grpc_endpoint = "http://127.0.0.1:50051"`, `allow_insecure_transport = true`); loopback works because the supervisor uses host networking. Policy: `spike/policy-middleware.yaml` (`network_middlewares` with `mode: redact`, `terms: ["prototype-secret"]`, on `httpbin.org`).
+
+Results:
+1. Request body over HTTPS: `{"note":"prototype-secret"}` reached httpbin as `{"note":"[FILTERED]"}`.
+2. Response body: term sent in a header (not scanned on the way out), echoed by httpbin in the JSON response, arrived in the sandbox as `"X-Note": "[FILTERED]"`. The response hook sees decrypted HTTPS.
+3. Middleware down at sandbox creation: the gateway rejects the policy (`policy middleware tcp connect error`).
+4. Middleware killed while a sandbox runs: next request gets 403 `{"failure_code":"middleware_unavailable",...}` and logs `FINDING:CREATE [HIGH] "Supervisor middleware failure"`. Fail-closed.
+
+Log lines worth showing on camera: `HTTP:POST ... [engine:supervisor-middleware] [http_event_kind:middleware_invocation http_hook_version:2]` and the HIGH finding.
+
+Consequence: the scanner middleware plan builds on this example's 0.1.9 contract (HTTP hooks v2). It must be running before the gateway starts and before sandboxes are created.
