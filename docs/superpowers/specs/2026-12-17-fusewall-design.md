@@ -49,6 +49,7 @@ Rust crate with:
 - Custom filters: any executable in the Postmaster's filter directory receives the message on stdin and prints `keep`, `archive`, or `destroy`.
 
 Front ends:
+- OpenClaw tool-result hook: `api.registerAgentToolResultMiddleware` (manifest `contracts.agentToolResultMiddleware: ["openclaw"]`) scans the text output of every tool before the model sees it. Verified in spike Task 6. No `read`-only matcher, since `exec cat` would bypass it.
 - `fusewall-scan` CLI: file, directory, or stdin. Exit codes like clamscan: 0 clean, 1 found, 2 error. Optional `--quarantine <dir>`.
 - OpenShell supervisor middleware (gRPC, HTTP hooks), built on NVIDIA's content-guard example contract for OpenShell 0.1.13: scan responses before they reach the sandbox, scan requests for exfiltration markers.
 - Postmaster filter chain (in-process call to the crate).
@@ -72,13 +73,20 @@ Backstop: with scanners disabled, the hijacked agent attempts exfiltration and O
 - OpenShell 0.1.9 (Snap Store stable channel, what Linux users install today; see `docs/spike/FINDINGS.md` Task 1). Middleware contract is a research preview, so pin it.
 - OpenClaw 2026.12.13 and `@openclaw/openshell-sandbox` 2026.12.13.
 - Docker as the OpenShell compute driver.
+- Every inspected endpoint in our policies sets `enforcement: enforce` (0.1.9 defaults to audit).
+- OpenClaw needs Node 24.16+. Plugins ship compiled JavaScript.
+- Model provider is the user's choice; the spike used OpenAI `gpt-5.4-mini`.
 - Install footprint for a user: OpenShell, OpenClaw, our plugin. Tunnel optional.
 - Agent sandbox image meets the OpenClaw OpenShell image contract: `/bin/sh`, `sleep`, `python3`, GNU `stat -c`, `readlink -f`, `find`, `mkdir`, `mv`, `rm`, `rmdir`.
 - Policy files live outside agent workspaces, owned by the operator, not group/world writable.
 - Credit OpenFused (pre-existing, author's own) and NVIDIA's content-guard example (Apache-2.0) in the post.
 - No em dashes in written content.
 
-## Unknowns the spike must answer
+## Spike results
+
+All six unknowns resolved; see `docs/spike/FINDINGS.md` (summary table under Task 7). Design changes applied above: OpenShell 0.1.9, `enforcement: enforce` on every inspected endpoint, tool-result hook for file-level scanning, shipped agent image for the plugin's `from`.
+
+## Unknowns the spike answered
 
 1. OpenShell 0.1.13 runs here (Docker driver, cgroup v1 host).
 2. Deny-by-default egress plus an L7 rule behaves as documented.
@@ -87,4 +95,3 @@ Backstop: with scanners disabled, the hijacked agent attempts exfiltration and O
 5. OpenClaw 2026.12.13 runs one agent turn with tools in an OpenShell sandbox from a custom image.
 6. Whether a plugin can change what the model sees from a file `read` in the same turn (`tool_result_persist` vs `before_tool_call`).
 
-If 4 fails, fall back to delivering mail as files into the agent workspace (mirror mode) with the file scanner on sync.
