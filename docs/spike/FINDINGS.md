@@ -49,3 +49,17 @@ Results:
 Log lines worth showing on camera: `HTTP:POST ... [engine:supervisor-middleware] [http_event_kind:middleware_invocation http_hook_version:2]` and the HIGH finding.
 
 Consequence: the scanner middleware plan builds on this example's 0.1.9 contract (HTTP hooks v2). It must be running before the gateway starts and before sandboxes are created.
+
+## Task 4: Agent sandbox reaches a host service under policy and middleware (2026-12-17): PASS
+
+Stand-in Postmaster: `python3 -m http.server 18081 --bind 0.0.0.0` on the host serving `mail.txt` ("mail body with prototype-secret inside"). Policy: `spike/policy-host-service.yaml` (`host.openshell.internal:18081`, `protocol: rest`, `enforcement: enforce`, allow `GET /mail.txt`, curl only; content-guard middleware on `host.openshell.internal`).
+
+Results:
+1. `curl http://host.openshell.internal:18081/mail.txt` -> `mail body with [FILTERED] inside`. Policy allowed, middleware redacted the response.
+2. `curl http://host.openshell.internal:18081/` -> 403 (not in rules).
+
+Notes:
+- With Docker host networking, `host.openshell.internal` resolves to 127.0.0.1 (supervisor logs a warning that the trusted-gateway SSRF exemption is disabled). An exact-hostname endpoint still reaches it.
+- First attempt returned 502 because the supervisor sent the local request through the environment's internet proxy. Fix: `no_proxy = "host.openshell.internal,127.0.0.1,localhost"` in `[openshell.drivers.docker]`. Only relevant where `https_proxy` is set.
+
+Consequence: the simplified design holds. The Postmaster runs on the host next to OpenClaw; the agent sandbox reaches it at `host.openshell.internal:<port>` with GET/POST rules and the scanner middleware. No fallback needed.

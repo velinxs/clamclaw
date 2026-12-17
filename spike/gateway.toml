@@ -19,3 +19,5 @@ https_proxy = "http://127.0.0.1:44661"
 proxy_ca_bundle = "/root/.ccr/ca-bundle.crt"
 # This environment's proxy rejects CONNECT to raw IPs.
 proxy_connect_by_hostname = true
+# Local services (the Postmaster) must not go through the internet proxy.
+no_proxy = "host.openshell.internal,127.0.0.1,localhost"
