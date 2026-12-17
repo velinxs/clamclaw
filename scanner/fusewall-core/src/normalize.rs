@@ -27,6 +27,10 @@ pub enum Note {
     EntitiesDecoded,
     /// NFKC normalization changed the text.
     Nfkc,
+    /// The classifier scored above T_BLOCK but did not decide the verdict.
+    ClassifierFlag,
+    /// The classifier failed; the verdict uses rules only.
+    ClassifierError(String),
 }
 
 #[derive(Debug, Clone)]
