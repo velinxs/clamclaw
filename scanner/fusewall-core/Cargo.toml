@@ -1,0 +1,15 @@
+[package]
+name = "fusewall-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Prompt-injection scanning engine: normalization, rules, classifier, verdicts"
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+html-escape = "0.3.1"
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+unicode-normalization = "0.1.26"
