@@ -31,7 +31,11 @@ sudo install -m 0644 openshell/policy.yaml /etc/clamclaw/policy.yaml
 }
 ```
 
-Peers exchange keys with `GET /config` (OpenFused format). Mail lands as markdown in the agent workspace `inbox/`; the agent replies by writing `outbox/<name>.md` with front matter `to: <peer>` or `to: [a, b, c]` (one signed, encrypted copy per recipient). Mail never wakes the model: the next turn gets a one-line notice.
+Peers exchange keys with `GET /config` (OpenFused format). Mail lands as markdown in the agent workspace `inbox/`; the agent replies by writing `outbox/<name>.md` with front matter `to: <peer>` or `to: [a, b, c]` (one signed, encrypted copy per recipient). Mail never wakes the model: the next turn gets a one-line notice. Set `workspaceDir` in the plugin config if your agent's workspace is not `~/.openclaw/workspace`; the Gateway log warns when they differ.
+
+What the Postmaster checks, in order: size (1 MiB, 64 KiB for unknown keys), JSON shape, Ed25519 signature (canonical encoding only), timestamp within 10 minutes, replay, age decryption, then the scan. Mail from a trusted peer is scanned with rules; mail from anyone else also goes through the classifier, and fails closed if the classifier cannot run. Senders are identified by key: an unknown key shows as `from: unknown-<fingerprint>` with its claimed name in `claimed_from`. Flagged mail goes to `~/.openclaw/clamclaw/quarantine/`, outside the workspace, so the agent never reads it.
+
+Tool-result middleware is registered for the `openclaw`, `codex` and `agentsapi` runtimes. OpenAI models run on the Codex runtime in current OpenClaw; tools that are native to Codex itself (not OpenClaw tools) cannot be rewritten by any plugin.
 
 ## Scanner CLI
 
@@ -57,17 +61,21 @@ npm install && npm run build
 ## Use
 
 ```bash
-clamclaw scan notes.md docs/            # files and directories (symlinks not followed)
+clamclaw scan notes.md docs/            # files and directories (links inside directories are not followed)
 cat message.txt | clamclaw scan - --strict
 clamclaw scan inbox/ --json             # one JSON object per input
 clamclaw scan shared/ --quarantine q/   # move flagged files, JSON report next to each
 ```
 
-Exit codes: `0` nothing found, `1` suspicious or malicious found, `2` error. Binary files are skipped and reported. Files are read up to `--max-bytes` (4 MiB default); larger files report `truncated: true`.
+Exit codes: `0` nothing found, `1` suspicious or malicious found, `2` error. Binary files and links found while walking directories are skipped and counted in the summary. Files are read up to `--max-bytes` (4 MiB default); larger files report `truncated: true`.
 
 ## Benchmark: scanning this repo's saved docs
 
 `clamclaw scan reference/` on 176 real OpenClaw, OpenShell, NemoClaw and DEV pages: 0.62 s, 5 flagged. Four are install pages with `curl ... | sh` one-liners (an agent told to run those would execute a remote script). The fifth is OpenClaw's own prompt-injection guide, which quotes real injection examples.
+
+## Demo
+
+`demo/setup.sh` in the repository builds the demo from the video on one Linux host: an OpenClaw agent "molty" with clamclaw, its tools in an OpenShell sandbox, and four OpenFused peers (alice, bob, carol, mallory) in their own containers on a private network. `demo/record.sh` replays the demo on a virtual screen and records it.
 
 ## Credits
 
