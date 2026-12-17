@@ -67,4 +67,14 @@ fi
 openshell gateway list 2>/dev/null | grep -q 127.0.0.1:17670 || \
   openshell gateway add https://127.0.0.1:17670 --local --name local >/dev/null
 
+
+# 8. OpenClaw 2026.12.13 + OpenShell plugin + spike config (Task 5).
+export PATH="/opt/node24/bin:$PATH"
+openclaw --version 2>/dev/null | grep -q '2026.12.13' || \
+  npm i -g -q --allow-scripts=@google/genai,esbuild,protobufjs,openclaw openclaw@2026.12.13 >/dev/null
+[ -d ~/.openclaw/extensions/openshell ] || openclaw plugins install @openclaw/openshell-sandbox@2026.12.13 >/dev/null
+mkdir -p /etc/fusewall && install -m 0644 "$ROOT/spike/policy-l7.yaml" /etc/fusewall/policy-spike.yaml
+openclaw config patch --file "$ROOT/spike/openclaw-patch.json5" >/dev/null
+echo "openclaw: $(openclaw --version)"
+
 openshell sandbox list >/dev/null && echo "ready: openshell $(openshell --version | cut -d' ' -f2), node $(node -v)"
