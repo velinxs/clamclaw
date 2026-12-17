@@ -1,4 +1,4 @@
-use fusewall_core::{Classifier, T_BLOCK, T_REVIEW};
+use clamclaw_core::{Classifier, T_BLOCK, T_REVIEW};
 use std::path::PathBuf;
 
 fn model() -> Option<Classifier> {

@@ -1,4 +1,4 @@
-use fusewall_core::{Classifier, Engine, Policy, RuleSet, Verdict};
+use clamclaw_core::{Classifier, Engine, Policy, RuleSet, Verdict};
 use std::path::PathBuf;
 
 const BAD: &[&str] = &[

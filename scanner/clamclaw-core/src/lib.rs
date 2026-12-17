@@ -1,4 +1,4 @@
-//! Fusewall scanning engine.
+//! Clamclaw scanning engine.
 pub mod normalize;
 pub mod rules;
 pub mod classifier;

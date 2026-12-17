@@ -1,5 +1,5 @@
 use base64::Engine as _;
-use fusewall_core::{Note, normalize};
+use clamclaw_core::{Note, normalize};
 
 fn tags(s: &str) -> String {
     s.chars().map(|c| char::from_u32(0xE0000 + c as u32).unwrap()).collect()

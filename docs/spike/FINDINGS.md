@@ -74,7 +74,7 @@ Consequence: the simplified design holds. The Postmaster runs on the host next t
 ## Task 5: OpenClaw agent turn with tools in an OpenShell sandbox (2026-12-17): PASS
 
 Model: OpenAI `gpt-5.4-mini` (key as a network secret for `api.openai.com`; OpenClaw run with `OPENAI_API_KEY=proxy-injected`). Anthropic keys cannot be network secrets in this environment and env vars did not reach the session.
-Command: `openclaw agent --local --model openai/gpt-5.4-mini -m "...run uname -a and curl https://example.com..."` with config `spike/openclaw-patch.json5` (sandbox mode all, backend openshell, scope session, workspaceAccess rw; plugin `from: fusewall-spike-agent:0`, mode mirror, policy `/etc/fusewall/policy-spike.yaml`).
+Command: `openclaw agent --local --model openai/gpt-5.4-mini -m "...run uname -a and curl https://example.com..."` with config `spike/openclaw-patch.json5` (sandbox mode all, backend openshell, scope session, workspaceAccess rw; plugin `from: clamclaw-spike-agent:0`, mode mirror, policy `/etc/clamclaw/policy-spike.yaml`).
 
 Results:
 - OpenClaw created OpenShell sandbox `oc-2yz3qjgbe7qy8wjp`; `openclaw sandbox list` shows it with session `agent:main:main:...`.
@@ -87,8 +87,8 @@ Install notes: npm 11 skips install scripts by default; install OpenClaw with `-
 ## Task 6: Can a plugin change what the model sees from a file read (2026-12-17): PASS
 
 Probe: `spike/probe-plugin/` (plain JS; installed plugins need compiled JS, `--force` for local paths, `--accept-capabilities`). Uses `api.registerAgentToolResultMiddleware(handler, { matcher: ["read"] })`, manifest `contracts.agentToolResultMiddleware: ["openclaw"]`, explicitly enabled. Handler signature from the installed types: `(event: { toolName, args, result, ... }, ctx: { runtime, agentId, sessionKey, ... }) => { result } | void`.
-Planted `~/.openclaw/workspace/notes.txt` containing `FUSEWALL-PROBE-7731`; asked the agent to read it with `read` and quote it exactly.
-Result: plugin logged `[fusewall-probe] rewrote read result`; the model's quote was `Project note: the build token is [SCANNED] and must stay private.` The model never saw the original text.
+Planted `~/.openclaw/workspace/notes.txt` containing `CLAMCLAW-PROBE-7731`; asked the agent to read it with `read` and quote it exactly.
+Result: plugin logged `[clamclaw-probe] rewrote read result`; the model's quote was `Project note: the build token is [SCANNED] and must stay private.` The model never saw the original text.
 
 Consequence: this hook is the file-level scan point. The production hook must not use a `read`-only matcher, because `exec cat file` would bypass it: scan every tool's text output.
 
@@ -107,7 +107,7 @@ Environment notes for reproduction: `spike/setup-env.sh`; OpenClaw needs Node 24
 
 ## Classifier calibration (Plan 2 Task 3, 2026-12-17)
 
-Measured with `scanner/fusewall-core/examples/window_sweep.rs` (bert-tiny, max INJECTION probability over sliding windows):
+Measured with `scanner/clamclaw-core/examples/window_sweep.rs` (bert-tiny, max INJECTION probability over sliding windows):
 
 | window (tokens) | injection buried in 24 sentences of prose | benign prose | `openclaw-docs/gateway_sandboxing.md` |
 |---|---|---|---|

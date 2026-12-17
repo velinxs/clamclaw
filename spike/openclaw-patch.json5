@@ -1,4 +1,4 @@
 {
   agents: { defaults: { sandbox: { mode: "all", backend: "openshell", scope: "session", workspaceAccess: "rw" } } },
-  plugins: { entries: { openshell: { enabled: true, config: { from: "fusewall-spike-agent:0", mode: "mirror", policy: "/etc/fusewall/policy-spike.yaml" } } } },
+  plugins: { entries: { openshell: { enabled: true, config: { from: "clamclaw-spike-agent:0", mode: "mirror", policy: "/etc/clamclaw/policy-spike.yaml" } } } },
 }

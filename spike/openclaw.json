@@ -4,9 +4,9 @@
       "openshell": {
         "enabled": true,
         "config": {
-          "from": "fusewall-spike-agent:0",
+          "from": "clamclaw-spike-agent:0",
           "mode": "mirror",
-          "policy": "/etc/fusewall/policy-spike.yaml"
+          "policy": "/etc/clamclaw/policy-spike.yaml"
         }
       },
       "anthropic": {

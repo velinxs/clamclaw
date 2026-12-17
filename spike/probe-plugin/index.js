@@ -1,10 +1,10 @@
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
-const MARKER = "FUSEWALL-PROBE-7731";
+const MARKER = "CLAMCLAW-PROBE-7731";
 
 export default definePluginEntry({
-  id: "fusewall-probe",
-  name: "Fusewall spike probe",
+  id: "clamclaw-probe",
+  name: "Clamclaw spike probe",
   description: "Spike: rewrite read results before the model sees them.",
   register(api) {
     api.registerAgentToolResultMiddleware(
@@ -20,7 +20,7 @@ export default definePluginEntry({
           return part;
         });
         if (!hit) return;
-        console.error(`[fusewall-probe] rewrote ${event.toolName} result`);
+        console.error(`[clamclaw-probe] rewrote ${event.toolName} result`);
         return { result: { ...event.result, content: next } };
       },
       { matcher: ["read"] },

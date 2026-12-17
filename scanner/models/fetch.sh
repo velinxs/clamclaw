@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch the prompt-injection classifier used by fusewall.
+# Fetch the prompt-injection classifier used by clamclaw.
 # Model: marklkelly/bert-tiny-injection-detector (Apache-2.0), pinned revision.
 set -euo pipefail
 REV=a599dc7ab2552bca0d097e2b4afa7cb584638da4

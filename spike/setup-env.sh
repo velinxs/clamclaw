@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WORK="${WORK:-/tmp/fusewall-setup}"
+WORK="${WORK:-/tmp/clamclaw-setup}"
 mkdir -p "$WORK"
 
 # 1. System packages: ssh client (CLI attaches over SSH), protoc (middleware build), unsquashfs.
@@ -39,10 +39,10 @@ if ! node -v | grep -q '^v24\.'; then
 fi
 
 # 5. Spike agent image (python3 + curl).
-docker image inspect fusewall-spike-agent:0 >/dev/null 2>&1 || {
+docker image inspect clamclaw-spike-agent:0 >/dev/null 2>&1 || {
   cp /root/.ccr/ca-bundle.crt "$ROOT/spike/agent-image/build-ca.crt"
   docker build -q --network host --build-arg "https_proxy=${HTTPS_PROXY:-}" \
-    -t fusewall-spike-agent:0 "$ROOT/spike/agent-image" >/dev/null
+    -t clamclaw-spike-agent:0 "$ROOT/spike/agent-image" >/dev/null
 }
 
 # 6. Content-guard middleware (NVIDIA example at v0.1.9), built and started.
@@ -73,7 +73,7 @@ export PATH="/opt/node24/bin:$PATH"
 openclaw --version 2>/dev/null | grep -q '2026.12.13' || \
   npm i -g -q --allow-scripts=@google/genai,esbuild,protobufjs,openclaw openclaw@2026.12.13 >/dev/null
 [ -d ~/.openclaw/extensions/openshell ] || openclaw plugins install @openclaw/openshell-sandbox@2026.12.13 >/dev/null
-mkdir -p /etc/fusewall && install -m 0644 "$ROOT/spike/policy-l7.yaml" /etc/fusewall/policy-spike.yaml
+mkdir -p /etc/clamclaw && install -m 0644 "$ROOT/spike/policy-l7.yaml" /etc/clamclaw/policy-spike.yaml
 openclaw config patch --file "$ROOT/spike/openclaw-patch.json5" >/dev/null
 echo "openclaw: $(openclaw --version)"
 

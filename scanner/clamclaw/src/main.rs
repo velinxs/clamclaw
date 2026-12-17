@@ -1,17 +1,17 @@
-//! `fusewall scan`: clamscan-style prompt-injection scanning for files and stdin.
+//! `clamclaw scan`: clamscan-style prompt-injection scanning for files and stdin.
 //!
 //! Exit codes: 0 nothing found, 1 something suspicious or malicious, 2 error.
 
 use anyhow::{Context as _, Result};
 use clap::{Parser, Subcommand};
-use fusewall_core::{Classifier, Engine, Policy, Report, RuleSet, Verdict};
+use clamclaw_core::{Classifier, Engine, Policy, Report, RuleSet, Verdict};
 use serde_json::json;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Parser)]
-#[command(name = "fusewall", version, about = "Prompt-injection scanner for agent inputs")]
+#[command(name = "clamclaw", version, about = "Prompt-injection scanner for agent inputs")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -31,7 +31,7 @@ struct ScanArgs {
     /// Extra rules file (TOML) added to the built-in rules.
     #[arg(long)]
     rules: Option<PathBuf>,
-    /// Classifier model directory (default: $FUSEWALL_MODEL_DIR or scanner/models/bert-tiny).
+    /// Classifier model directory (default: $CLAMCLAW_MODEL_DIR or scanner/models/bert-tiny).
     #[arg(long)]
     model_dir: Option<PathBuf>,
     /// Let a high classifier score alone mark input suspicious (for untrusted mail).
@@ -49,11 +49,11 @@ struct ScanArgs {
 }
 
 fn default_model_dir() -> Option<PathBuf> {
-    if let Some(d) = std::env::var_os("FUSEWALL_MODEL_DIR") {
+    if let Some(d) = std::env::var_os("CLAMCLAW_MODEL_DIR") {
         return Some(PathBuf::from(d));
     }
     let exe = std::env::current_exe().ok()?;
-    // scanner/target/<profile>/fusewall -> scanner/models/bert-tiny
+    // scanner/target/<profile>/clamclaw -> scanner/models/bert-tiny
     Some(exe.parent()?.parent()?.parent()?.join("models/bert-tiny"))
 }
 

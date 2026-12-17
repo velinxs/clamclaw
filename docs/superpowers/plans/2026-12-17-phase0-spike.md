@@ -8,7 +8,7 @@
 
 **Tech Stack:** OpenShell 0.1.13 CLI and gateway, Docker 29.9.3, Rust 1.97 (content-guard example), Node 22.23, OpenClaw 2026.12.13, `@openclaw/openshell-sandbox` 2026.12.13, Python 3 `http.server` as a throwaway upstream.
 
-**Spec:** `docs/superpowers/specs/2026-12-17-fusewall-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-17-clamclaw-design.md`
 
 ## Global Constraints
 
@@ -123,7 +123,7 @@
 - Consumes: Task 5 setup.
 - Produces: the decision for the file-read hook in the plugin plan.
 
-- [ ] **Step 1: Plant** `workspace/notes.txt` containing the marker `FUSEWALL-PROBE-7731`.
+- [ ] **Step 1: Plant** `workspace/notes.txt` containing the marker `CLAMCLAW-PROBE-7731`.
 - [ ] **Step 2: Hook A:** `tool_result_persist` replaces the marker with `[SCANNED]`. Ask the agent to quote the file. Expected: record whether the reply contains the marker or `[SCANNED]`.
 - [ ] **Step 3: Hook B:** `before_tool_call` on `read` blocks when the target file contains the marker. Expected: record the agent's reply.
 - [ ] **Step 4: Record which hook works and commit.**
@@ -132,14 +132,14 @@
 
 **Files:**
 - Modify: `docs/spike/FINDINGS.md` (summary table: unknown, result, design consequence)
-- Modify: `docs/superpowers/specs/2026-12-17-fusewall-design.md` (apply fallbacks if any)
+- Modify: `docs/superpowers/specs/2026-12-17-clamclaw-design.md` (apply fallbacks if any)
 
 - [ ] **Step 1: Write the summary table** and update the spec where a finding changes it.
 - [ ] **Step 2: Commit and report to the user** before writing Plans 2 to 6.
 
 ## Later plans (written after this spike, one per subsystem)
 
-2. Scanner core and `fusewall-scan` CLI (Rust).
+2. Scanner core and `clamclaw-scan` CLI (Rust).
 3. OpenShell middleware service (Rust, on the 0.1.13 contract confirmed in Task 3).
 4. Postmaster inside the OpenClaw plugin: OpenFused-compatible HTTPS mailbox, replay protection, filter chain, optional named tunnel.
 5. OpenClaw plugin, sandbox image, and the two policies.

@@ -1,4 +1,4 @@
-# Fusewall default rules. Patterns run on normalized text (see normalize.rs).
+# Clamclaw default rules. Patterns run on normalized text (see normalize.rs).
 # severity: high = known attack shape, medium = suspicious, low = informational.
 
 [[rule]]

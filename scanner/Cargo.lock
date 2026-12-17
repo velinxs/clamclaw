@@ -306,6 +306,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "clamclaw"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clamclaw-core",
+ "clap",
+ "serde_json",
+ "tempfile",
+ "walkdir 3.1.1",
+]
+
+[[package]]
+name = "clamclaw-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "html-escape",
+ "regex",
+ "serde",
+ "tokenizers",
+ "toml",
+ "tract-onnx",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "clap"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -543,33 +570,6 @@ name = "funty"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
-
-[[package]]
-name = "fusewall"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "fusewall-core",
- "serde_json",
- "tempfile",
- "walkdir 3.1.1",
-]
-
-[[package]]
-name = "fusewall-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "html-escape",
- "regex",
- "serde",
- "tokenizers",
- "toml",
- "tract-onnx",
- "unicode-normalization",
-]
 
 [[package]]
 name = "futures-core"

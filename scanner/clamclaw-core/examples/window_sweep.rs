@@ -1,5 +1,5 @@
 // Measures classifier scores for different window sizes (spike helper).
-use fusewall_core::Classifier;
+use clamclaw_core::Classifier;
 use std::path::PathBuf;
 fn main() -> anyhow::Result<()> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../models/bert-tiny");

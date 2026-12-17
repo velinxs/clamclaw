@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["fusewall-core", "fusewall"]
+members = ["clamclaw-core", "clamclaw"]
 
 [workspace.package]
 edition = "2024"

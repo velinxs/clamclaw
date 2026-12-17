@@ -1,6 +1,6 @@
-# fusewall scanner
+# clamclaw scanner
 
-Prompt-injection scanning for anything an agent is about to read: files, web responses, mail. Think clamscan, but the signatures are for malicious context instead of malware.
+Prompt-injection scanning for what agents hand each other: markdown mail and shared markdown context files, plus anything else an agent is about to read. Think clamscan, but the signatures are for malicious context instead of malware. Name: clam (clamscan) + claw (OpenClaw).
 
 ## How it works
 
@@ -22,17 +22,17 @@ cargo build --release
 ## Use
 
 ```bash
-fusewall scan notes.md docs/            # files and directories (symlinks not followed)
-cat message.txt | fusewall scan - --strict
-fusewall scan inbox/ --json             # one JSON object per input
-fusewall scan shared/ --quarantine q/   # move flagged files, JSON report next to each
+clamclaw scan notes.md docs/            # files and directories (symlinks not followed)
+cat message.txt | clamclaw scan - --strict
+clamclaw scan inbox/ --json             # one JSON object per input
+clamclaw scan shared/ --quarantine q/   # move flagged files, JSON report next to each
 ```
 
 Exit codes: `0` nothing found, `1` suspicious or malicious found, `2` error. Binary files are skipped and reported. Files are read up to `--max-bytes` (4 MiB default); larger files report `truncated: true`.
 
-## Example: scanning this repo's saved docs
+## Benchmark: scanning this repo's saved docs
 
-`fusewall scan reference/` on 172 real OpenClaw, OpenShell, NemoClaw and DEV pages: 0.41 s, 5 flagged. Four are install pages with `curl ... | sh` one-liners (an agent told to run those would execute a remote script). The fifth is OpenClaw's own prompt-injection guide, which quotes real injection examples.
+`clamclaw scan reference/` on 172 real OpenClaw, OpenShell, NemoClaw and DEV pages: 0.41 s, 5 flagged. Four are install pages with `curl ... | sh` one-liners (an agent told to run those would execute a remote script). The fifth is OpenClaw's own prompt-injection guide, which quotes real injection examples.
 
 ## Credits
 

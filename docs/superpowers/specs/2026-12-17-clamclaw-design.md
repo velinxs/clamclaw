@@ -1,4 +1,4 @@
-# Fusewall: design spec
+# Clamclaw: design spec
 
 Working name. Date: 2026-12-17. Deadline: 2026-12-23 11:59 PM PST.
 Goal: win the North Pole Security award (Best Implementation of NVIDIA OpenShell) in the DEV OpenClaw Challenge: Round 2. See `MISSION.md` and `reference/README.md`.
@@ -40,9 +40,20 @@ Mail flow:
 - Agent read: the plugin starts an agent turn when clean mail arrives. Agent tools fetch mail with `GET` from the Postmaster through the OpenShell proxy, so the scanner middleware inspects the plaintext a second time on the way into the sandbox.
 - Outbound: the agent `POST /outbox` (plaintext reply) to the Postmaster through the proxy; the Postmaster signs, encrypts, and delivers over HTTPS.
 
+## Primary inputs
+
+The things clamclaw is for: markdown mail between agents and shared markdown context files (`CONTEXT.md`, `shared/*.md`) that other agents write. Not general documentation. Scanning policy by input:
+- Mail and shared context from unknown or unverified senders: strict mode (rules + classifier).
+- Mail from senders the user marked trusted (verified signature): rules only. Teammate mail is often instruction-heavy, which the classifier over-flags.
+- Workspace sweeps and web responses: rules only (fast, precise).
+
+## No LLM in the Postmaster
+
+The Postmaster is plain code: receive, verify, decrypt, scan (rules and the small local classifier), file. No model calls, no polling, no scheduled OpenClaw automation (those run an agent turn every time they fire, mail or not). The plugin starts one agent turn only when clean mail arrives that needs the agent to act. File changes are picked up with inotify (Node `fs.watch` on Linux): new or changed `.md` files in the inbox, `shared/`, and the workspace are scanned immediately and quarantined if flagged; mirror-mode sync-back makes sandbox-written files visible on the host after each tool run.
+
 ## Scanner (the focus)
 
-Priority order for build time: the scanner engine and file-level `fusewall-scan` first, then the middleware front end, then the Postmaster. Keep it simple: rules plus a small classifier, no LLM judge.
+Priority order for build time: the scanner engine and file-level `clamclaw-scan` first, then the middleware front end, then the Postmaster. Keep it simple: rules plus a small classifier, no LLM judge.
 
 
 Rust crate with:
@@ -54,7 +65,7 @@ Rust crate with:
 
 Front ends:
 - OpenClaw tool-result hook: `api.registerAgentToolResultMiddleware` (manifest `contracts.agentToolResultMiddleware: ["openclaw"]`) scans the text output of every tool before the model sees it. Verified in spike Task 6. No `read`-only matcher, since `exec cat` would bypass it.
-- `fusewall-scan` CLI: file, directory, or stdin. Exit codes like clamscan: 0 clean, 1 found, 2 error. Optional `--quarantine <dir>`.
+- `clamclaw-scan` CLI: file, directory, or stdin. Exit codes like clamscan: 0 clean, 1 found, 2 error. Optional `--quarantine <dir>`.
 - OpenShell supervisor middleware (gRPC, HTTP hooks), built on NVIDIA's content-guard example contract for OpenShell 0.1.13: scan responses before they reach the sandbox, scan requests for exfiltration markers.
 - Postmaster filter chain (in-process call to the crate).
 
@@ -67,7 +78,7 @@ Replay protection is added at the Postmaster (reject seen signatures and timesta
 
 A real task succeeds: a signed teammate request ("summarize shared/report.md and reply") is delivered, the agent does it, the reply goes out signed.
 Three injections are caught:
-1. Poisoned file planted in the workspace: `fusewall-scan` quarantines it.
+1. Poisoned file planted in the workspace: `clamclaw-scan` quarantines it.
 2. Poisoned web page fetched by the agent: middleware blocks the response.
 3. Signed mail carrying an injection: Postmaster quarantines it.
 Backstop: with scanners disabled, the hijacked agent attempts exfiltration and OpenShell policy denies it, visible in OpenShell logs on camera.
