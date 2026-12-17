@@ -26,6 +26,8 @@ export type PostmasterOptions = {
   bind: string;
   engine: Engine;
   peers: Peer[];
+  /** One line per accepted message, for the operator's log. */
+  log?: (line: string) => void;
 };
 
 export const MAX_MAIL = 1024 * 1024;
@@ -155,10 +157,15 @@ export async function startPostmaster(opts: PostmasterOptions) {
     const base = `${stamp()}_from-${who}-${fingerprint(m.publicKey)}_to-${safe(opts.name)}`;
     writeFileSync(join(dirs.raw, `${base}.json`), JSON.stringify(m));
 
+    const why = [...new Set(report.hits.map((h) => h.rule_id))].join(", ");
+    const score = report.score === null ? "" : ` classifier=${report.score.toFixed(3)}`;
+    const sender = `${who}${peer?.trusted ? " (trusted)" : ""} key ${fingerprint(m.publicKey)}`;
     if (report.verdict === "clean") {
       writeFileSync(join(dirs.inbox, `${base}.md`), render(m, text, peer, report, ts));
+      opts.log?.(`mail from ${sender}: clean, delivered to inbox/`);
     } else {
       writeFileSync(join(dirs.quarantine, `${base}.json`), JSON.stringify({ message: m, report }, null, 2));
+      opts.log?.(`mail from ${sender}: ${report.verdict.toUpperCase()}${why ? ` [${why}]` : ""}${score}, quarantined`);
     }
     send(201, { status: "accepted" });
   };

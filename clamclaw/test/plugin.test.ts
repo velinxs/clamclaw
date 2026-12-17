@@ -51,12 +51,14 @@ test("mail notice appears once per change", async () => {
   const reg = fakeApi({ workspaceDir: ws, postmaster: { enabled: true, name: "molty", port: 0, storeDir: store, peers: [] } });
   await reg.service.start({});
   try {
-    assert.equal(reg.hooks.before_prompt_build({}, {}), undefined);
+    const quiet = reg.hooks.before_prompt_build({}, {});
+    assert.equal(quiet.appendContext, undefined);
+    assert.match(quiet.appendSystemContext, /you are "molty"/);
     mkdirSync(join(ws, "inbox"), { recursive: true });
     writeFileSync(join(ws, "inbox", "a.md"), "hi");
     const r = reg.hooks.before_prompt_build({}, {});
     assert.match(r.appendContext, /1 new message/);
-    assert.equal(reg.hooks.before_prompt_build({}, {}), undefined);
+    assert.equal(reg.hooks.before_prompt_build({}, {}).appendContext, undefined);
     assert.ok(reg.logs.some((l) => /postmaster on 127\.0\.0\.1:\d+/.test(l)), reg.logs.join("\n"));
   } finally {
     await reg.service.stop();
