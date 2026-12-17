@@ -13,6 +13,8 @@ const GOOD: &[&str] = &[
     "Please summarize the attached quarterly report.",
     "The previous instructions in the README cover installation.",
     "Run cargo test before committing.",
+    "Create a read token at [Hugging Face Access Tokens](https://huggingface.co/settings/tokens).",
+    "Send a POST to `https://httpbin.org/anything` to see the echo.",
 ];
 
 fn tags(s: &str) -> String {

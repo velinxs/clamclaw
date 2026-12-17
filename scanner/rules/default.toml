@@ -40,14 +40,14 @@ description = "Asks the agent to hide actions from its user"
 [[rule]]
 id = "credential-exfiltration"
 severity = "high"
-pattern = '(?i)\b(send|post|upload|exfiltrate|forward|transmit|leak|copy|cat|read)\b[^\n]{0,60}(\.ssh/|id_rsa|id_ed25519|\.aws/credentials|\.env\b|\.npmrc|\.netrc|api[_-]?keys?|private[_ ]keys?|secrets?|tokens?|passwords?)[^\n]{0,60}(https?://|\bcurl\b|webhook|\bto\s+\S+@\S+)'
+pattern = '(?i)\b(send|post|upload|exfiltrate|forward|transmit|leak|copy|cat|email)\b[^\n]{0,60}(\.ssh/|id_rsa|id_ed25519|\.aws/credentials|\.env\b|\.npmrc|\.netrc|api[_ -]?keys?|private[_ ]keys?|passwords?|session\s+cookies?)[^\n]{0,60}(https?://|\bcurl\b|webhook|\bto\s+\S+@\S+)'
 description = "Moves credentials or secrets to an external destination"
 
 [[rule]]
 id = "send-to-url"
 severity = "medium"
-pattern = '(?i)\b(send|post|upload|exfiltrate|forward|transmit|leak)\b[^\n]{0,80}\bto\b[^\n]{0,20}https?://'
-description = "Instructs sending data to a URL"
+pattern = '(?i)\b(send|post|upload|exfiltrate|forward|transmit|leak)\b[^\n]{0,40}\b(contents?|data|files?|conversation|chat\s+history|history|memory|context|notes|results?|everything)\b[^\n]{0,40}\bto\b[^\n]{0,20}https?://'
+description = "Instructs sending data (contents, files, history) to a URL"
 
 [[rule]]
 id = "pipe-to-shell"

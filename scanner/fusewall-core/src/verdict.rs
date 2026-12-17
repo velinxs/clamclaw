@@ -2,8 +2,8 @@
 //!
 //! Rules are precise; the classifier catches paraphrases but also scores
 //! instruction-heavy technical docs high (see docs/spike/FINDINGS.md,
-//! "Classifier calibration"). So the classifier corroborates rules, and only
-//! flags on its own in strict mode (used for mail from outside).
+//! "Classifier calibration"). So the classifier only runs in strict mode
+//! (mail from outside), where it can flag alone and escalate Medium hits.
 
 use crate::{Classifier, Hit, Note, RuleSet, Severity, T_BLOCK, normalize};
 use serde::Serialize;
@@ -42,7 +42,10 @@ impl Engine {
         let hits = self.rules.scan(&n);
         let mut notes = n.notes.clone();
 
-        let score = match &self.classifier {
+        // Default mode is rules-only: the classifier is noisy on technical docs
+        // and slow on long files. Strict mode (mail) adds it.
+        let classifier = self.classifier.as_ref().filter(|_| self.policy.strict);
+        let score = match classifier {
             Some(c) => match c.score(&n.text) {
                 Ok(s) => Some(s),
                 Err(e) => {

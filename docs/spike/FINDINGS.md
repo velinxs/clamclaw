@@ -118,3 +118,5 @@ Measured with `scanner/fusewall-core/examples/window_sweep.rs` (bert-tiny, max I
 | 126 | 0.223 | 0.000 | 1.000 |
 
 Findings: large windows dilute a buried injection; small windows find it. The classifier scores instruction-heavy technical docs near 1.0, so it cannot flag files on its own. Decision: window 48; classifier is corroborating evidence for files and web content, and only flags alone in `strict` mode (mail from outside).
+
+Follow-up after scanning `reference/` (172 docs): with the classifier on for files, the scan took 53 s and one flag came only from classifier escalation. Final policy: default mode is rules-only (0.41 s for the same 172 docs, 5 explainable flags); `--strict` adds the classifier for short untrusted input such as mail. Two rule false positives found and fixed with regression tests: "create a read token at ...(https://...)" (credential rule) and "Send a POST to https://..." (send-to-url rule).

@@ -58,6 +58,11 @@ impl RuleSet {
         RuleSet::from_toml(DEFAULT_RULES).expect("built-in rules are valid")
     }
 
+    /// Add another rule set's rules after this one's.
+    pub fn extend(&mut self, other: RuleSet) {
+        self.rules.extend(other.rules);
+    }
+
     pub fn len(&self) -> usize {
         self.rules.len()
     }
