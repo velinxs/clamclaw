@@ -40,6 +40,10 @@ Mail flow:
 - Agent read: no wake-up. On the agent's next turn the plugin adds a one-line inbox notice; agent tools then fetch mail with `GET` from the Postmaster through the OpenShell proxy, where the policy allows only the mailbox paths.
 - Outbound: the agent `POST /outbox` (plaintext reply) to the Postmaster through the proxy; the Postmaster signs, encrypts, and delivers over HTTPS.
 
+## One to many: newsletters and directives
+
+One agent can send the same context to many agents at once: an outbox file addressed `to: [a, b, c]` becomes one signed, encrypted copy per recipient (no subscription registry). Use cases: a company directives agent, an ops newsletter, shared context for a team of agents. Directives are instructions by design, so trust decides delivery: a directive signed by a key marked `trusted` is scanned with rules only and delivered; the same text signed by an unknown key is scanned strict and quarantined. Identity is the signing key, never the claimed name.
+
 ## Primary inputs
 
 The things clamclaw is for: markdown mail between agents and shared markdown context files (`CONTEXT.md`, `shared/*.md`) that other agents write. Not general documentation. Scanning policy by input:
