@@ -3,7 +3,7 @@
 ## Ready
 
 - Plugin: `clamclaw/`, 68 tests passing, installed and re-verified end to end with OpenClaw 2026.12.13 + OpenShell 0.1.9 + real OpenFused peers.
-- Demo video: `demo/clamclaw-demo.mp4` (live recording, no edits, about 3.5 minutes). Reproduce with `demo/setup.sh` then `demo/record.sh`.
+- Demo video: `demo/clamclaw-demo.mp4` (live recording, no edits, 4:00, 1080p, no audio). Reproduce with `demo/setup.sh` then `demo/record.sh`.
 - DEV post draft: `docs/devto-post.md` (template sections filled, `published: false`).
 
 ## Needs you (nothing below has been done)
