@@ -2,7 +2,7 @@
 
 Win the **North Pole Security Award (Best Implementation of NVIDIA OpenShell)** in the DEV OpenClaw Challenge: Round 2. Prize: NVIDIA DGX Spark.
 
-Deadline: **December 23, 2026, 11:59 PM PT.** Full challenge text: `reference/challenge.md`. OpenShell guide: `reference/openshell-guide.md`.
+Deadline: **December 23, 2026, 11:59 PM PT.** Everything we read is saved under `reference/` (see `reference/README.md`). Binding rules: `reference/devto/openclaw-2026-12-16-contest-rules.md`.
 
 ## What the award asks for
 
@@ -24,9 +24,9 @@ Plus the general criteria every entry gets: meaningful use of OpenClaw, practica
 - [ ] The workflow tries, or is pushed to try, something outside its approved permissions, and OpenShell blocks it.
 - [ ] Short demo video that shows OpenShell in action: the task succeeding and the block happening.
 - [ ] DEV post using the submission template, tag `#openclawchallenge`, North Pole Security section filled in.
-- [ ] OpenShell feedback survey submitted: https://dev.to/survey/openshell-feedback-survey-9c7dbf60
+- [ ] OpenShell feedback survey submitted before Dec 23, 11:59 PM PST: https://dev.to/survey/openshell-feedback-survey-9c7dbf60
 - [ ] Also entered in exactly one main track (the Spark stacks on top of a track prize).
-- [ ] Built new for this challenge. Credit any reused code.
+- [ ] Built new for this challenge. Disclose pre-existing work (e.g. OpenFused), model provider, third-party code, and paid services in the post.
 - [ ] Entrant is a legal resident of an eligible country.
 
 ## OpenShell levers we can use (from the guide)

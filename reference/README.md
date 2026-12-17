@@ -1,0 +1,27 @@
+# Reference library
+
+Copies of everything read for this project, fetched 2026-12-17. Docs drift, so re-fetch before relying on version numbers.
+
+## devto/
+- `challenge-page.md`: the challenge landing page, stripped, plus the decoded submission template
+- `launch-post.md`: DEV launch post (raw markdown via DEV API). No comments yet at fetch time.
+- `openclaw-2026-12-16-contest-rules.md`: contest-specific rules (binding text)
+- `official-hackathon-rules.md`: MLH general contest rules (win on conflict)
+- `openshell-feedback-survey.md`: survey questions (submission required for the Spark, answers optional)
+
+## nvidia-openshell/
+NVIDIA OpenShell docs, v0.1.13 (latest at fetch). Kubernetes pages skipped. `_index-llms.txt` lists every page.
+Most relevant: `how-it-works_policies_*`, `extensibility_supervisor-middleware*`, `extensibility_gateway-interceptors.md`, `how-it-works_providers_overview.md`, `security_best-practices.md`, `tutorials_first-network-policy.md`, `upgrade_0-1-0.md`.
+
+## openclaw-docs/
+Curated OpenClaw docs: sandboxing, OpenShell backend, security, multi-agent, bindings, plugin SDK, hooks. `_index-llms.txt` lists the full site.
+
+## Key findings (observed in the docs or plugin source)
+
+1. **Policy shape.** OpenShell policy = filesystem (Landlock, fixed at start), process user (fixed at creation), `network_policies` (per binary + destination, L7 request rules, changeable at runtime), `network_middlewares` (changeable at runtime). Deny by default.
+2. **Per-sandbox runtime changes.** `openshell policy set <sandbox> --policy file.yaml --wait` and `openshell policy update` change network rules and middleware on one running sandbox. Revisions are kept and can be rolled back.
+3. **OpenClaw plugin passes one policy to all sandboxes.** Confirmed in `extensions/openshell/src/backend.ts` (openclaw/openclaw @ a8639f8, 2026-12-16): one `--policy` at create. Per-agent policy would have to be applied after creation via `openshell policy set` on each sandbox.
+4. **Supervisor middleware.** A gRPC service OpenShell calls on allowed traffic: HTTP request (before credentials injected), HTTP response (before the agent sees it), outgoing WebSocket text. It can allow, deny or rewrite. Fails closed. Built-in `openshell/regex` is a demo-only `sk-` redactor. NVIDIA ships a "content guard" example service. This is where a prompt-injection scanner would plug in at the OpenShell layer.
+5. **Version risk.** OpenShell 0.1.0 had breaking changes: no in-place upgrade from 0.0.x, bare image aliases removed, `sandbox create --from` no longer builds Dockerfiles, managed inference routes removed. The OpenClaw plugin defaults to `from: "openclaw"`. Its e2e test builds a custom image tag instead. Untested: whether the default works on 0.1.13. Spike this first.
+6. **OpenClaw routing.** Agent bindings route inbound messages to agents by channel, account, peer, guild, team or role. Bindings pick the agent, they are not access control. Plugin hook `before_dispatch` sees inbound messages before the model and can claim them; `message_received` observes sender and content.
+7. **Rules.** Survey must be submitted by end of entry period (Dec 23, 11:59 PM PST). Pre-existing work and third-party code must be disclosed and credited. Entries must be built for this contest.
