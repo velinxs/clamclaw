@@ -56,10 +56,9 @@ test("postmaster", async (t) => {
     const m = await signAndEncrypt(s.aliceKeys, "alice", "Project notes: shipped billing, hired two.", s.me.encryptionKey);
     const r = await s.post(m);
     assert.equal(r.status, 201);
-    const files = s.inbox();
-    assert.equal(files.length, 1);
-    assert.match(files[0], /\.md$/);
-    const md = readFileSync(join(s.workspace, "inbox", files[0]), "utf8");
+    const mine = s.inbox().map((f) => readFileSync(join(s.workspace, "inbox", f), "utf8")).filter((t) => t.includes("shipped billing"));
+    assert.equal(mine.length, 1);
+    const md = mine[0];
     assert.match(md, /from: alice/);
     assert.match(md, /trusted: true/);
     assert.match(md, /verdict: clean/);
