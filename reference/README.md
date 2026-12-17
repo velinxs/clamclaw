@@ -50,3 +50,11 @@ Saved in `nvidia-openshell/example-content-guard/` (README, policy.yaml, Cargo.t
 ## LLM firewall / proxy prior art (web search snippets, not reviewed)
 
 llm-fw (HTTP proxy, ONNX classifier + Ollama judge) https://github.com/PIsberg/llm-fw ; Airlock (AGPL, LLM API + MCP inspection proxy, early) https://github.com/bdhobson/airlock ; Pipelock (Go, HTTP egress + MCP scanning) https://dev.to/luckypipewrench/what-is-an-agent-firewall-hb6 ; InferenceWall (Rust heuristics, Python SDK, reverse proxy WIP) https://dev.to/uzy1bit/we-built-a-firewall-for-llm-apps-4e2c ; Armorer Guard (Rust MCP proxy, PolyForm Noncommercial) https://dev.to/armorer_labs/i-built-a-local-rust-mcp-security-proxy-for-ai-agents-21lm ; Cloudflare Firewall for AI https://blog.cloudflare.com/block-unsafe-llm-prompts-with-firewall-for-ai/ . None found running as OpenShell middleware.
+
+## nvidia-nemoclaw/ (NemoClaw docs v0, fetched 2026-12-17)
+
+Key pages saved: about (overview, how-it-works, ecosystem), get-started (quickstart, prerequisites), messaging-channels (choose, manage).
+
+**Two ways to combine OpenClaw and OpenShell (verified in docs):**
+1. **OpenClaw OpenShell plugin** (what the challenge guide links): "The Gateway process always stays on the host; only tool execution moves into the sandbox when enabled" (`openclaw-docs/gateway_sandboxing.md:9`). OpenShell proxies only the agent's tool traffic. Gateway traffic (model API, chat channels, plugins, inbound HTTP) does not pass through OpenShell.
+2. **NVIDIA NemoClaw**: the whole agent runtime runs inside an OpenShell sandbox, including a NemoClaw TypeScript plugin "that runs inside the sandbox". Inference is routed through the OpenShell gateway; provider and channel credentials stay in OpenShell and are substituted at egress. Chat channels connect out from the sandbox through the proxy; webhook channels (Teams, Google Chat) need a public webhook forwarded into the sandbox (cloudflared + OpenShell forward). Requires Docker (default) or rootless Podman, Node 22.19+. The external-gateway blueprint runner mentions OpenShell 0.0.116; which OpenShell version NemoClaw installs by default is not yet checked.
