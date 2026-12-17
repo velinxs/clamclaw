@@ -25,3 +25,13 @@ Curated OpenClaw docs: sandboxing, OpenShell backend, security, multi-agent, bin
 5. **Version risk.** OpenShell 0.1.0 had breaking changes: no in-place upgrade from 0.0.x, bare image aliases removed, `sandbox create --from` no longer builds Dockerfiles, managed inference routes removed. The OpenClaw plugin defaults to `from: "openclaw"`. Its e2e test builds a custom image tag instead. Untested: whether the default works on 0.1.13. Spike this first.
 6. **OpenClaw routing.** Agent bindings route inbound messages to agents by channel, account, peer, guild, team or role. Bindings pick the agent, they are not access control. Plugin hook `before_dispatch` sees inbound messages before the model and can claim them; `message_received` observes sender and content.
 7. **Rules.** Survey must be submitted by end of entry period (Dec 23, 11:59 PM PST). Pre-existing work and third-party code must be disclosed and credited. Entries must be built for this contest.
+8. **SSH/raw TCP is not inspectable.** Per-request (L7) rules need `protocol: rest`. Middleware cannot inspect raw TCP or unsupported tunnels and refuses them when fail-closed. Message transport must be HTTPS for the scanner to see it.
+
+## Prior art found (web search, 2026-12-17, snippets only, not code-reviewed)
+
+- OpenClaw has per-sender tool policies since 2026.5.12 (allow/deny/approval by channel-scoped sender key): https://openclawai.io/blog/ai-agent-tool-policies-sender-scoped-permissions
+- Community `trust-gate` plugin tags inbound senders principal/friend/interloper: https://gh.r-mj.com/openclaw-contrib/trust-gate-plugin
+- OpenClaw docs: one trust boundary per gateway; split mixed-trust users across gateways or OS users: `openclaw-docs/gateway_security_trust-model.md`
+- A2A v1.0 signs Agent Cards (JWS) but has no per-message signing; IETF individual draft OpenA2A AIP proposes Ed25519 per agent: https://www.ietf.org/archive/id/draft-fane-opena2a-aip-03.html ; AWS recommends message-level signing on top of A2A: https://docs.aws.amazon.com/wellarchitected/latest/agentic-ai-lens/agentsec06-bp01.html
+- Inbound prompt-injection filter plugins on ClawHub: Jerith Guard, Guardrail Bridge, SentiClaw, Agent Guard, channel-guard, Provenance Guard.
+- Not found: anything mapping sender identity to OpenShell sandbox policy, or a prompt-injection scanner running as OpenShell middleware.
