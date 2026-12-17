@@ -63,3 +63,10 @@ Notes:
 - First attempt returned 502 because the supervisor sent the local request through the environment's internet proxy. Fix: `no_proxy = "host.openshell.internal,127.0.0.1,localhost"` in `[openshell.drivers.docker]`. Only relevant where `https_proxy` is set.
 
 Consequence: the simplified design holds. The Postmaster runs on the host next to OpenClaw; the agent sandbox reaches it at `host.openshell.internal:<port>` with GET/POST rules and the scanner middleware. No fallback needed.
+
+## Notes toward Tasks 5 and 6 (2026-12-17)
+
+- OpenClaw 2026.12.13 refuses to install on Node 22: "requires Node >=24.16.0 <25 || >=26.1.0". Node 26 recommended by the plugin docs; `spike/setup-env.sh` installs the latest Node 24.
+- `ANTHROPIC_API_KEY` was added to the cloud environment, but environment variables only reach a session when it starts or resumes. Tasks 5 and 6 run in the next session. `spike/setup-env.sh` rebuilds Tasks 1 to 4 state in a fresh container.
+- **Task 6 likely answered by the docs:** OpenClaw has a trusted plugin surface, `api.registerAgentToolResultMiddleware(...)`, that "rewrite[s] a tool result after execution and before the runtime feeds that result back into the model" (`reference/openclaw-docs/plugins_sdk-overview_host-hooks.md:364`). An installed plugin must declare `contracts.agentToolResultMiddleware` (runtime ids `agentsapi`, `codex`, `openclaw`) and be explicitly enabled. This is the hook for scanning file contents at read time; `tool_result_persist` only affects the saved transcript. Task 6 still verifies it with a real turn.
+- Plugin basics (from `plugins_building-plugins.md`): TypeScript ESM, `package.json` with an `openclaw` block (`extensions`, `compat.pluginApi`), an `openclaw.plugin.json` manifest (id, contracts, `activation.onStartup`, `configSchema`), and an entry using `definePluginEntry` from `openclaw/plugin-sdk/plugin-entry`. Install with `openclaw plugins install <spec>`; publish to ClawHub.
