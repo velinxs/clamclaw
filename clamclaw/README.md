@@ -1,5 +1,40 @@
 # clamclaw
 
+An OpenClaw plugin that gives agents a signed, encrypted mailbox (OpenFused-compatible) and scans everything an agent reads, mail and tool results, for prompt injection before the model sees it. Built to run with NVIDIA OpenShell, which keeps the agent's tools in a sandbox with no network.
+
+## Install as an OpenClaw plugin
+
+```bash
+openclaw plugins install clamclaw --accept-capabilities   # tool-result middleware + conversation access
+~/.openclaw/extensions/clamclaw/models/fetch.sh            # optional: classifier for --strict mail scanning
+```
+
+Run it with OpenShell (NVIDIA's official `@openclaw/openshell-sandbox` plugin) using the shipped image and policy:
+
+```bash
+openclaw plugins install @openclaw/openshell-sandbox
+docker build -t clamclaw-agent:0.1 openshell/agent-image
+sudo install -m 0644 openshell/policy.yaml /etc/clamclaw/policy.yaml
+```
+
+```json5
+// ~/.openclaw/openclaw.json
+{
+  agents: { defaults: { sandbox: { mode: "all", backend: "openshell", scope: "session", workspaceAccess: "rw" } } },
+  plugins: { entries: {
+    openshell: { enabled: true, config: { from: "clamclaw-agent:0.1", mode: "mirror", policy: "/etc/clamclaw/policy.yaml" } },
+    clamclaw: { enabled: true, config: { postmaster: {
+      enabled: true, name: "molty", port: 8443,           // bind 127.0.0.1 by default; put a tunnel or proxy in front for TLS
+      peers: [ { name: "alice", publicKey: "<hex>", encryptionKey: "age1...", endpoint: "https://alice.example", trusted: true } ]
+    } } }
+  } }
+}
+```
+
+Peers exchange keys with `GET /config` (OpenFused format). Mail lands as markdown in the agent workspace `inbox/`; the agent replies by writing `outbox/<name>.md` with front matter `to: <peer>` or `to: [a, b, c]` (one signed, encrypted copy per recipient). Mail never wakes the model: the next turn gets a one-line notice.
+
+## Scanner CLI
+
 Prompt-injection scanning for what agents hand each other: markdown mail and shared markdown context files, plus anything else an agent is about to read. Think clamscan, but the signatures are for malicious context instead of malware. Name: clam (clamscan) + claw (OpenClaw).
 
 ## How it works
