@@ -21,20 +21,20 @@ Out of scope for the contest (later):
 - Full A2A support. We write the extension spec and declare it in the agent card. Post wording: "designed as an A2A extension", not "A2A compatible", unless an A2A client is shown working against it.
 - Standalone Docker MITM proxy front end.
 - Running OpenClaw itself inside OpenShell (NemoClaw or worker mode).
+- A separate post office sandbox (considered and dropped for ease of adoption).
 - Email (SMTP) input.
 
 ## Architecture
 
-Three zones on one host:
+Two zones, one install. No extra containers beyond the sandbox OpenShell already creates for the agent's tools.
 
-1. **OpenClaw Gateway (host, trusted).** Model loop, sessions, our plugin. Not proxied by OpenShell (verified: `reference/openclaw-docs/gateway_sandboxing.md:9`).
-2. **Agent sandbox (OpenShell, untrusted).** OpenClaw agent tools run here via the `@openclaw/openshell-sandbox` backend. No keys. Egress only to the post office, only `GET` and `POST` on mailbox paths, plus whatever the demo task needs. Scanner middleware on all inspected traffic.
-3. **Post office sandbox (OpenShell, semi-trusted).** Runs the Postmaster: holds the agent's signing and age keys, receives mail via OpenShell service forwarding, verifies, decrypts, scans, stores. Its own egress limited to peers it delivers to.
+1. **OpenClaw Gateway (host, trusted).** Model loop, sessions, and our plugin. The Postmaster runs inside the plugin, in the same process, and holds the agent's signing and age keys. Not proxied by OpenShell (verified: `reference/openclaw-docs/gateway_sandboxing.md:9`).
+2. **Agent sandbox (OpenShell, untrusted).** OpenClaw agent tools run here via the `@openclaw/openshell-sandbox` backend. No keys. Egress only to the Postmaster at `host.openshell.internal:<port>`, only `GET` and `POST` on mailbox paths, plus whatever the demo task needs. Scanner middleware on all inspected traffic, including the Postmaster host. Same pattern as NVIDIA's content-guard example policy (`reference/nvidia-openshell/example-content-guard/policy.yaml`).
 
 Mail flow:
-- Inbound: peer `POST /inbox` to the post office service URL, then verify signature, reject replay, decrypt, scan, then file into `inbox/` or `quarantine/`.
-- Agent read: plugin on the Gateway polls the post office for new clean mail and starts an agent turn. Agent tools can also `GET` mail through the proxy.
-- Outbound: agent `POST /outbox` (plaintext reply) to the post office through the proxy; the Postmaster signs, encrypts, delivers over HTTPS.
+- Inbound: a peer `POST /inbox` to the Postmaster. Locally that is a plain port; for internet peers, an optional named Cloudflare tunnel (`cloudflared`) to that port, so no open inbound ports. The Postmaster verifies the signature, rejects replays, decrypts, scans, and files into `inbox/` or `quarantine/`. OpenShell does not see this leg; the Postmaster's own scan covers it.
+- Agent read: the plugin starts an agent turn when clean mail arrives. Agent tools fetch mail with `GET` from the Postmaster through the OpenShell proxy, so the scanner middleware inspects the plaintext a second time on the way into the sandbox.
+- Outbound: the agent `POST /outbox` (plaintext reply) to the Postmaster through the proxy; the Postmaster signs, encrypts, and delivers over HTTPS.
 
 ## Scanner
 
@@ -69,6 +69,7 @@ Backstop: with scanners disabled, the hijacked agent attempts exfiltration and O
 - OpenShell 0.1.13 exactly (middleware contract is a research preview and changes between releases).
 - OpenClaw 2026.12.13 and `@openclaw/openshell-sandbox` 2026.12.13.
 - Docker as the OpenShell compute driver.
+- Install footprint for a user: OpenShell, OpenClaw, our plugin. Tunnel optional.
 - Agent sandbox image meets the OpenClaw OpenShell image contract: `/bin/sh`, `sleep`, `python3`, GNU `stat -c`, `readlink -f`, `find`, `mkdir`, `mv`, `rm`, `rmdir`.
 - Policy files live outside agent workspaces, owned by the operator, not group/world writable.
 - Credit OpenFused (pre-existing, author's own) and NVIDIA's content-guard example (Apache-2.0) in the post.
@@ -79,8 +80,8 @@ Backstop: with scanners disabled, the hijacked agent attempts exfiltration and O
 1. OpenShell 0.1.13 runs here (Docker driver, cgroup v1 host).
 2. Deny-by-default egress plus an L7 rule behaves as documented.
 3. A custom middleware service registers and sees decrypted HTTPS responses.
-4. Service forwarding works, and one sandbox can reach another's service URL under policy.
+4. The agent sandbox reaches a host service at `host.openshell.internal` under GET/POST rules, with middleware attached.
 5. OpenClaw 2026.12.13 runs one agent turn with tools in an OpenShell sandbox from a custom image.
 6. Whether a plugin can change what the model sees from a file `read` in the same turn (`tool_result_persist` vs `before_tool_call`).
 
-If 4 fails, fall back to: Postmaster runs on the Gateway host, and only outbound mail plus the agent's mail access pass through OpenShell.
+If 4 fails, fall back to delivering mail as files into the agent workspace (mirror mode) with the file scanner on sync.

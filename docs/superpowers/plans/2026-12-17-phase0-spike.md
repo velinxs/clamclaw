@@ -4,7 +4,7 @@
 
 **Goal:** Prove, in this cloud environment, the six unknowns in the spec before any product code is written.
 
-**Architecture:** Install OpenShell 0.1.13 with the Docker driver, exercise policy, middleware, and service forwarding with throwaway services, then run one OpenClaw 2026.12.13 agent turn whose tools execute in an OpenShell sandbox. Every result is recorded in `docs/spike/FINDINGS.md`.
+**Architecture:** Install OpenShell 0.1.13 with the Docker driver, exercise policy, middleware, and sandbox-to-host access with throwaway services, then run one OpenClaw 2026.12.13 agent turn whose tools execute in an OpenShell sandbox. Every result is recorded in `docs/spike/FINDINGS.md`.
 
 **Tech Stack:** OpenShell 0.1.13 CLI and gateway, Docker 29.9.3, Rust 1.97 (content-guard example), Node 22.23, OpenClaw 2026.12.13, `@openclaw/openshell-sandbox` 2026.12.13, Python 3 `http.server` as a throwaway upstream.
 
@@ -24,7 +24,7 @@
 1. cgroup v1 host: OpenShell may refuse or misbehave; FINDINGS must state the exact error if so (Task 1).
 2. Default `from: "openclaw"` image alias removed in 0.1.x: the plugin may fail to create a sandbox; Task 5 uses a custom image and records whether the default works.
 3. Middleware sees only decrypted HTTP when `tls` is omitted; Task 3 must hit an HTTPS upstream, not only plain HTTP.
-4. Sandbox-to-sandbox service URL may resolve to `openshell.localhost` loopback that is unreachable from inside a sandbox; Task 4 records the exact URL and result.
+4. `host.openshell.internal` must resolve to the host from both the supervisor and the sandbox with the Docker driver on this host; Task 4 records the resolved address and result.
 5. OpenClaw needs a model for an agent turn; Task 5 cannot start without a provider key (see prerequisite).
 
 ## Prerequisite (needs the user)
@@ -83,20 +83,20 @@
 - [ ] **Step 5: Verify fail-closed.** Stop the middleware, repeat. Expected: request blocked.
 - [ ] **Step 6: Record and commit.**
 
-### Task 4: Service forwarding and sandbox-to-sandbox reach
+### Task 4: Agent sandbox reaches a host service under policy and middleware
 
 **Files:**
-- Create: `spike/policy-postoffice-client.yaml`
+- Create: `spike/policy-host-service.yaml`
 
 **Interfaces:**
-- Consumes: Task 1 gateway.
-- Produces: the URL form and policy rule an agent sandbox uses to reach a post office sandbox, or a recorded failure that triggers the spec fallback.
+- Consumes: Task 1 gateway, Task 3 middleware registration.
+- Produces: the exact endpoint block (`host.openshell.internal`, port, `protocol: rest`, GET and POST rules) the Postmaster policy reuses, or a recorded failure that triggers the spec fallback.
 
-- [ ] **Step 1: Post office stand-in.** `openshell sandbox create --name postoffice --from docker.io/library/python:3.13-slim --expose 8080 --detach -- python3 -m http.server 8080 --bind 127.0.0.1`. Expected: prints a service URL.
-- [ ] **Step 2: Reach it from the host.** `curl -s <service URL>`. Expected: directory listing HTML.
-- [ ] **Step 3: Client sandbox** with a policy allowing curl `GET` to the service URL's host and port. Expected: lint passes, Ready.
-- [ ] **Step 4: Reach it from the client sandbox.** Expected: HTML. If it fails, record the exact error and the URL host.
-- [ ] **Step 5: Record and commit.** State which mail design applies: post office sandbox, or the spec fallback.
+- [ ] **Step 1: Host stand-in Postmaster.** On the host, run `python3 -m http.server 18081` in `spike/` with a file `mail.txt` containing `prototype-secret`. Expected: `curl -s localhost:18081/mail.txt` prints it.
+- [ ] **Step 2: Policy:** allow curl `GET /mail.txt` on `host.openshell.internal:18081`; deny everything else; attach the Task 3 middleware to `host.openshell.internal`. Expected: lint passes.
+- [ ] **Step 3: Allowed read with scan.** In sandbox: `curl -s http://host.openshell.internal:18081/mail.txt`. Expected: body with the term redacted.
+- [ ] **Step 4: L7 deny.** `curl -s -o /dev/null -w '%{http_code}' http://host.openshell.internal:18081/` (directory listing, not in rules). Expected: `403`.
+- [ ] **Step 5: Record and commit.** State the resolved host address and whether the spec fallback is needed.
 
 ### Task 5: OpenClaw agent turn with tools in an OpenShell sandbox
 
@@ -141,6 +141,6 @@
 
 2. Scanner core and `fusewall-scan` CLI (Rust).
 3. OpenShell middleware service (Rust, on the 0.1.13 contract confirmed in Task 3).
-4. Postmaster: OpenFused-compatible HTTPS mailbox, replay protection, filter chain.
+4. Postmaster inside the OpenClaw plugin: OpenFused-compatible HTTPS mailbox, replay protection, filter chain, optional named tunnel.
 5. OpenClaw plugin, sandbox image, and the two policies.
 6. Demo scenario, video, DEV post, survey.
