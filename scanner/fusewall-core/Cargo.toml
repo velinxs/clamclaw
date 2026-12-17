@@ -13,4 +13,6 @@ html-escape = "0.3.1"
 regex = "1.13.2"
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.2.3"
-unicode-normalization = "0.1.26"
+tokenizers = "1.0.0"
+tract-onnx = "0.23.11"
+unicode-normalization = "0.1.25"

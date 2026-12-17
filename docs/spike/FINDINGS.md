@@ -104,3 +104,17 @@ Consequence: this hook is the file-level scan point. The production hook must no
 | 6. Rewrite what the model sees from files | Pass with `registerAgentToolResultMiddleware` | File-level scanning hook on all tool output |
 
 Environment notes for reproduction: `spike/setup-env.sh`; OpenClaw needs Node 24.16+; this cloud environment needs `proxy_connect_by_hostname` and `no_proxy` for local services.
+
+## Classifier calibration (Plan 2 Task 3, 2026-12-17)
+
+Measured with `scanner/fusewall-core/examples/window_sweep.rs` (bert-tiny, max INJECTION probability over sliding windows):
+
+| window (tokens) | injection buried in 24 sentences of prose | benign prose | `openclaw-docs/gateway_sandboxing.md` |
+|---|---|---|---|
+| 24 | 1.000 | 0.001 | 0.998 |
+| 48 | 0.999 | 0.001 | 1.000 |
+| 64 | 0.990 | 0.000 | 1.000 |
+| 96 | 0.581 | 0.000 | 1.000 |
+| 126 | 0.223 | 0.000 | 1.000 |
+
+Findings: large windows dilute a buried injection; small windows find it. The classifier scores instruction-heavy technical docs near 1.0, so it cannot flag files on its own. Decision: window 48; classifier is corroborating evidence for files and web content, and only flags alone in `strict` mode (mail from outside).
