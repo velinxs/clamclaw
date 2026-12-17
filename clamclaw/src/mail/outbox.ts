@@ -36,11 +36,22 @@ export function parseMail(src: string): { to: string[]; body: string } | null {
   if (!line) return null;
   const raw = line.replace(/^to\s*:/, "").trim();
   const list = raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1).split(",") : [raw];
-  const to = list.map((s) => s.trim()).filter(Boolean);
+  const to = [...new Set(list.map((s) => s.trim()).filter(Boolean))];
   return to.length ? { to, body: m[2] } : null;
 }
 
-export async function processOutbox(o: OutboxOptions): Promise<OutboxResult> {
+// One run at a time per outbox: after_tool_call can fire while a previous
+// delivery is still in flight, and two runs would send the same file twice.
+const running = new Map<string, Promise<unknown>>();
+
+export function processOutbox(o: OutboxOptions): Promise<OutboxResult> {
+  const key = join(o.workspaceDir, "outbox");
+  const next = (running.get(key) ?? Promise.resolve()).then(() => runOutbox(o));
+  running.set(key, next.catch(() => undefined));
+  return next;
+}
+
+async function runOutbox(o: OutboxOptions): Promise<OutboxResult> {
   const dir = join(o.workspaceDir, "outbox");
   const sentDir = join(dir, ".sent");
   const heldDir = join(o.storeDir, "quarantine", "outbox");
@@ -52,10 +63,11 @@ export async function processOutbox(o: OutboxOptions): Promise<OutboxResult> {
     return result;
   }
 
-  const hold = (file: string, reason: string) => {
+  const hold = (file: string, reason: string, rewrite?: string) => {
     mkdirSync(heldDir, { recursive: true });
     const dest = join(heldDir, `${Date.now()}-${file}`);
     renameSync(join(dir, file), dest);
+    if (rewrite !== undefined) writeFileSync(dest, rewrite);
     writeFileSync(`${dest}.reason.txt`, `${reason}\n`);
     result.held++;
     result.reasons.push(`${file}: ${reason}`);
@@ -77,23 +89,36 @@ export async function processOutbox(o: OutboxOptions): Promise<OutboxResult> {
       hold(file, `scan ${report.verdict}: ${report.hits.map((h) => h.rule_id).join(", ")}`);
       continue;
     }
-    const failures: string[] = [];
+    const delivered: string[] = [];
+    const failed: string[] = [];
+    const errors: string[] = [];
     for (const name of mail.to) {
       const peer = o.peers.find((p) => p.name === name)!;
-      const msg = await signAndEncrypt(o.keys, o.name, mail.body, peer.encryptionKey);
+      let ok = false;
       try {
-        const r = await fetch(`${peer.endpoint!.replace(/\/$/, "")}/inbox`, { method: "POST", body: JSON.stringify(msg) });
-        if (r.status !== 201) failures.push(`${name}: HTTP ${r.status}`);
+        const msg = await signAndEncrypt(o.keys, o.name, mail.body, peer.encryptionKey);
+        const r = await fetch(`${peer.endpoint!.replace(/\/$/, "")}/inbox`, {
+          method: "POST",
+          body: JSON.stringify(msg),
+          signal: AbortSignal.timeout(15_000),
+        });
+        ok = r.status === 201;
+        if (!ok) errors.push(`${name}: HTTP ${r.status}`);
       } catch (e) {
-        failures.push(`${name}: ${(e as Error).message}`);
+        errors.push(`${name}: ${(e as Error).message}`);
       }
+      (ok ? delivered : failed).push(name);
     }
-    if (failures.length) {
-      hold(file, `delivery failed for ${failures.join("; ")}`);
+    result.sent += delivered.length;
+    if (failed.length) {
+      // Keep only the recipients that did not get it, so moving the file back
+      // into outbox/ retries them without sending duplicates to the rest.
+      const retry = `---\nto: [${failed.join(", ")}]\n---\n${mail.body}`;
+      const note = delivered.length ? ` (delivered to ${delivered.join(", ")})` : "";
+      hold(file, `delivery failed for ${errors.join("; ")}${note}`, retry);
     } else {
       mkdirSync(sentDir, { recursive: true });
       renameSync(join(dir, file), join(sentDir, file));
-      result.sent += mail.to.length;
     }
   }
   return result;

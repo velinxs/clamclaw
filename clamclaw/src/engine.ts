@@ -35,11 +35,16 @@ export class Engine {
     const notes = [...n.notes];
 
     let score: number | null = null;
+    let classifierFailed = false;
     const load = opts.strict ? this.getClassifier() : undefined;
     if (load) {
       try {
         score = await (await load).score(n.text);
       } catch (e) {
+        // Fail closed: strict mode asked for the classifier and did not get it.
+        // Drop the cached promise so the next scan retries the load.
+        classifierFailed = true;
+        this.classifier = undefined;
         notes.push({ kind: "classifier_error", value: (e as Error).message });
       }
     }
@@ -53,7 +58,7 @@ export class Engine {
     let verdict: Verdict = "clean";
     if (worst === "high") verdict = "malicious";
     else if (worst === "medium") verdict = modelHigh ? "malicious" : "suspicious";
-    else if (modelHigh && opts.strict) verdict = "suspicious";
+    else if ((modelHigh || classifierFailed) && opts.strict) verdict = "suspicious";
     if (modelHigh && verdict === "clean") notes.push({ kind: "classifier_flag" });
 
     return { verdict, score, hits, notes };

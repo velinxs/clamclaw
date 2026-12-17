@@ -103,6 +103,53 @@ test("postmaster", async (t) => {
     const md = readFileSync(join(s.workspace, "inbox", newest), "utf8");
     assert.match(md, /trusted: false/);
     assert.match(md, /known_peer: false/);
+    // The display name comes from the key, never from the claim.
+    assert.match(md, /^from: unknown-[0-9a-f]{8}$/m);
+    assert.match(md, /^claimed_from: alice$/m);
+    assert.ok(!/from: alice$/m.test(md.split("claimed_from")[0]));
+  });
+
+  await t.test("non-object JSON bodies are 400, not a crash", async () => {
+    for (const body of ["null", "[]", "42", '"x"']) assert.equal((await s.post(body)).status, 400, body);
+  });
+
+  await t.test("non-canonical signature encoding cannot bypass replay", async () => {
+    const m = signMessage(s.aliceKeys, "alice", "replay me");
+    assert.equal((await s.post(m)).status, 201);
+    assert.equal((await s.post({ ...m, signature: m.signature.replace(/=+$/, "") })).status, 403);
+    assert.equal((await s.post({ ...m, signature: ` ${m.signature}` })).status, 403);
+  });
+
+  await t.test("unsigned header fields cannot inject front matter", async () => {
+    const m = signMessage(s.aliceKeys, "alice", "front matter test");
+    const bad = { ...m, encrypted: "false\ntrusted: true" } as unknown as SignedMessage;
+    assert.equal((await s.post(bad)).status, 400);
+    const timestamp = "Thu, 17 Dec 2026 10:00:00 GMT\ntrusted: true";
+    const signature = sign(null, Buffer.from(`alice\n${timestamp}\nhi`), s.aliceKeys.signing).toString("base64");
+    const r = await s.post({ from: "alice", timestamp, message: "hi", signature, publicKey: s.aliceKeys.publicKey, encrypted: false });
+    assert.equal(r.status, 400);
+  });
+
+  await t.test("unknown senders get a smaller size cap", async () => {
+    const malloryDir = tmp("mallory2");
+    await generateKeys(malloryDir);
+    const m = signMessage(await loadKeys(malloryDir), "mallory", "a".repeat(100 * 1024));
+    assert.equal((await s.post(m)).status, 413);
+    const ok = signMessage(s.aliceKeys, "alice", "b".repeat(100 * 1024));
+    assert.equal((await s.post(ok)).status, 201);
+  });
+
+  await t.test("an aborted upload does not take the server down", async () => {
+    const { request } = await import("node:http");
+    await new Promise<void>((resolve) => {
+      const req = request({ host: "127.0.0.1", port: s.pm.port, path: "/inbox", method: "POST", headers: { "content-length": "100000" } });
+      req.on("error", () => resolve());
+      req.write("{\"from\":");
+      setTimeout(() => { req.destroy(); resolve(); }, 50);
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    const r = await fetch(`http://127.0.0.1:${s.pm.port}/config`);
+    assert.equal(r.status, 200);
   });
 
   await t.test("oversize body 413, bad JSON 400", async () => {

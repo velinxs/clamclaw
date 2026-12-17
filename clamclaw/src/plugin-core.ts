@@ -42,10 +42,8 @@ export function registerClamclaw(api: PluginApiLike): void {
   const cfg = (api.pluginConfig ?? {}) as ClamclawConfig;
   const pm = cfg.postmaster ?? {};
   const storeDir = pm.storeDir ?? join(homedir(), ".openclaw", "clamclaw");
-  const engine = new Engine({
-    rules: RuleSet.defaultRules(),
-    modelDir: existsSync(join(DEFAULT_MODEL_DIR, "onnx", "model.onnx")) ? DEFAULT_MODEL_DIR : undefined,
-  });
+  const hasModel = existsSync(join(DEFAULT_MODEL_DIR, "onnx", "model.onnx"));
+  const engine = new Engine({ rules: RuleSet.defaultRules(), modelDir: hasModel ? DEFAULT_MODEL_DIR : undefined });
   let workspaceDir = cfg.workspaceDir ?? join(homedir(), ".openclaw", "workspace");
   let keys: Keys | undefined;
   let close: (() => Promise<void>) | undefined;
@@ -87,10 +85,17 @@ export function registerClamclaw(api: PluginApiLike): void {
   });
 
   // 2. Mail never wakes the model; the next turn gets one line if anything changed.
+  // One workspace for the Postmaster, the notice and the outbox, so mail is
+  // never written where the agent does not look.
   const seen = new Set<string>();
+  let warned = false;
   api.on("before_prompt_build", (_event, ctx) => {
     if (!pm.enabled) return;
-    const ws = ctx?.workspaceDir ?? workspaceDir;
+    const ws = workspaceDir;
+    if (!warned && ctx?.workspaceDir && ctx.workspaceDir !== ws) {
+      warned = true;
+      api.logger.warn(`clamclaw: agent workspace is ${ctx.workspaceDir} but mail goes to ${ws}; set plugins.entries.clamclaw.config.workspaceDir`);
+    }
     const fresh = (dir: string, prefix: string) => listMd(dir).filter((f) => !seen.has(prefix + f));
     const newMail = fresh(join(ws, "inbox"), "in:");
     const newQuarantine = fresh(join(storeDir, "quarantine"), "q:");
@@ -118,6 +123,7 @@ export function registerClamclaw(api: PluginApiLike): void {
     start: async (ctx) => {
       workspaceDir = cfg.workspaceDir ?? ctx?.workspaceDir ?? workspaceDir;
       if (!pm.enabled) return;
+      if (!hasModel) api.logger.warn(`clamclaw: classifier model missing at ${DEFAULT_MODEL_DIR}; mail from unknown senders gets rules only. Run models/fetch.sh.`);
       if (!existsSync(join(storeDir, ".keys", "private.key"))) {
         await generateKeys(storeDir);
         api.logger.info(`clamclaw: created mailbox keys in ${join(storeDir, ".keys")}`);
@@ -133,7 +139,7 @@ export function registerClamclaw(api: PluginApiLike): void {
         peers: pm.peers ?? [],
       });
       close = s.close;
-      api.logger.info(`clamclaw postmaster on ${pm.bind ?? "127.0.0.1"}:${s.port}, public key ${keys.publicKey}`);
+      api.logger.info(`clamclaw postmaster on ${pm.bind ?? "127.0.0.1"}:${s.port}, workspace ${workspaceDir}, public key ${keys.publicKey}`);
     },
     stop: async () => {
       await close?.();

@@ -3,7 +3,7 @@
 //   clamclaw scan [paths...|-] [--strict] [--json] [--quarantine dir] [--rules f] [--model-dir d] [--max-bytes n]
 // Exit codes (scan): 0 nothing found, 1 suspicious or malicious found, 2 error.
 
-import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, lstatSync, statSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -19,10 +19,10 @@ function modelDir(arg?: string): string | undefined {
   return undefined;
 }
 
-type Input = { text: string; truncated: boolean } | { skipped: "binary" };
+type Input = { text: string; truncated: boolean } | { skipped: "binary" | "symlink" };
 
 function readInput(path: string, max: number): Input {
-  const size = lstatSync(path).size;
+  const size = statSync(path).size;
   const fd = openSync(path, "r");
   const buf = Buffer.alloc(Math.min(size, max));
   try {
@@ -30,27 +30,33 @@ function readInput(path: string, max: number): Input {
   } finally {
     closeSync(fd);
   }
-  if (buf.subarray(0, 8192).includes(0)) return { skipped: "binary" };
-  try {
-    return { text: new TextDecoder("utf-8", { fatal: true }).decode(buf), truncated: size > max };
-  } catch {
-    return { skipped: "binary" };
-  }
+  // Binary means mostly NUL bytes or undecodable, not "contains one NUL": a
+  // single stray byte must not let a text file skip the scan.
+  const sample = buf.subarray(0, 8192);
+  const nul = sample.filter((b) => b === 0).length;
+  const text = new TextDecoder("utf-8").decode(buf); // lenient: a cut multibyte char at the end is fine
+  const sampleText = text.slice(0, 8192);
+  const bad = (sampleText.match(/\uFFFD/g) ?? []).length;
+  if (nul * 10 > sample.length || bad * 10 > sampleText.length) return { skipped: "binary" };
+  return { text, truncated: size > max };
 }
 
-/** Regular files under the given paths; symlinks are never followed. */
-function collect(paths: string[]): string[] {
-  const out: string[] = [];
-  const walk = (p: string) => {
-    const st = lstatSync(p);
-    if (st.isSymbolicLink()) return;
-    if (st.isDirectory()) {
-      for (const name of readdirSync(p).sort()) walk(join(p, name));
+/** Regular files under the given paths. Paths named on the command line are
+ *  followed if they are symlinks; links found while walking directories are not. */
+function collect(paths: string[]): Array<{ path: string; skipped?: "symlink" }> {
+  const out: Array<{ path: string; skipped?: "symlink" }> = [];
+  const walk = (p: string, top: boolean) => {
+    const st = top ? statSync(p) : lstatSync(p);
+    if (st.isSymbolicLink()) {
+      out.push({ path: p, skipped: "symlink" });
+    } else if (st.isDirectory()) {
+      for (const name of readdirSync(p).sort()) walk(join(p, name), false);
     } else if (st.isFile()) {
-      out.push(p);
+      // A named link is scanned (and quarantined) as the file it points to.
+      out.push({ path: top ? realpathSync(p) : p });
     }
   };
-  for (const p of paths) walk(p);
+  for (const p of paths) walk(p, true);
   return out;
 }
 
@@ -93,15 +99,17 @@ async function scan(argv: string[]): Promise<number> {
   const engine = new Engine({ rules, modelDir: values.strict ? modelDir(values["model-dir"]) : undefined });
   const max = Number(values["max-bytes"]);
   let scanned = 0;
+  let skipped = 0;
   let flagged = 0;
   let moved = 0;
 
   const handle = async (path: string, input: Input, file?: string) => {
-    scanned++;
     if ("skipped" in input) {
+      skipped++;
       console.log(values.json ? JSON.stringify({ path, verdict: null, skipped: input.skipped }) : `${path}: SKIPPED (${input.skipped})`);
       return;
     }
+    scanned++;
     const r = await engine.scanText(input.text, { strict: values.strict });
     const value = { path, ...r, skipped: null, truncated: input.truncated };
     console.log(values.json ? JSON.stringify(value) : line(path, r));
@@ -118,9 +126,9 @@ async function scan(argv: string[]): Promise<number> {
     await handle("-", { text: readFileSync(0, "utf8"), truncated: false });
   }
   for (const f of collect(positionals.filter((p) => p !== "-"))) {
-    await handle(f, readInput(f, max), f);
+    await handle(f.path, f.skipped ? { skipped: f.skipped } : readInput(f.path, max), f.path);
   }
-  console.error(`scanned ${scanned} inputs, ${flagged} flagged`);
+  console.error(`scanned ${scanned} inputs, ${flagged} flagged${skipped ? `, ${skipped} skipped` : ""}`);
   return flagged > 0 ? 1 : 0;
 }
 

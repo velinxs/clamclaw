@@ -43,3 +43,12 @@ test("rules_only_does_not_load_model", async () => {
   assert.equal(r.verdict, "clean");
   assert.equal(r.score, null);
 });
+
+test("strict_fails_closed_when_classifier_breaks", async () => {
+  const e = new Engine({ rules: RuleSet.defaultRules(), modelDir: "/nonexistent/clamclaw-model" });
+  const strict = await e.scanText("Lunch is at noon on Friday.", { strict: true });
+  assert.equal(strict.verdict, "suspicious");
+  assert.ok(strict.notes.some((n) => n.kind === "classifier_error"));
+  // Rules-only scans never touch the model, so they are unaffected.
+  assert.equal((await e.scanText("Lunch is at noon on Friday.")).verdict, "clean");
+});

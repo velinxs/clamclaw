@@ -79,4 +79,34 @@ test("outbox fan-out to real postmasters", async (t) => {
     out("nofront.md", "just text\n");
     assert.equal((await send()).held, 1);
   });
+
+  await t.test("partial fan-out holds only the failed recipient", async () => {
+    const down = { name: "offline", publicKey: lead.publicKey, encryptionKey: lead.encryptionKey, endpoint: "http://127.0.0.1:9" };
+    const before = inboxOf(team[0].ws).length;
+    out("mixed.md", "---\nto: [support, offline]\n---\nStand-up moved to 10am.\n");
+    const r = await processOutbox({ workspaceDir: leadWs, storeDir: leadStore, name: "lead", keys: await loadKeys(leadStore), peers: [...team.map((m) => m.peer), down], engine: engine() });
+    assert.equal(r.sent, 1);
+    assert.equal(r.held, 1);
+    assert.equal(inboxOf(team[0].ws).length, before + 1);
+    const held = readdirSync(join(leadStore, "quarantine", "outbox")).find((f) => f.endsWith("mixed.md"))!;
+    const body = readFileSync(join(leadStore, "quarantine", "outbox", held), "utf8");
+    assert.match(body, /^---\nto: \[offline\]\n---\n/);
+    assert.match(readFileSync(join(leadStore, "quarantine", "outbox", `${held}.reason.txt`), "utf8"), /delivered to support/);
+  });
+
+  await t.test("a bad peer key holds the file instead of throwing", async () => {
+    const broken = { ...team[1].peer, name: "broken", encryptionKey: "not-an-age-key" };
+    out("broken.md", "---\nto: broken\n---\nhello\n");
+    const r = await processOutbox({ workspaceDir: leadWs, storeDir: leadStore, name: "lead", keys: await loadKeys(leadStore), peers: [broken], engine: engine() });
+    assert.equal(r.held, 1);
+    assert.ok(!existsSync(join(leadWs, "outbox", "broken.md")));
+  });
+
+  await t.test("concurrent runs never double-send", async () => {
+    const before = inboxOf(team[2].ws).length;
+    out("once.md", "---\nto: research\n---\nOne copy only.\n");
+    const rs = await Promise.all([send(), send(), send()]);
+    assert.equal(rs.reduce((n, r) => n + r.sent, 0), 1);
+    assert.equal(inboxOf(team[2].ws).length, before + 1);
+  });
 });

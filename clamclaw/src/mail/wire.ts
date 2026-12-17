@@ -85,8 +85,11 @@ export async function signAndEncrypt(keys: Keys, from: string, text: string, rec
 
 export function verifyMessage(m: SignedMessage): boolean {
   try {
-    if (!/^[0-9a-fA-F]{64}$/.test(m.publicKey.trim())) return false;
-    return verify(null, payload(m.from, m.timestamp, m.message), publicKeyObject(m.publicKey.trim()), Buffer.from(m.signature, "base64"));
+    if (!/^[0-9a-fA-F]{64}$/.test(m.publicKey)) return false;
+    // Only the canonical base64 form of a 64-byte signature: no padding games, no whitespace.
+    const sig = Buffer.from(m.signature, "base64");
+    if (sig.length !== 64 || sig.toString("base64") !== m.signature) return false;
+    return verify(null, payload(m.from, m.timestamp, m.message), publicKeyObject(m.publicKey), sig);
   } catch {
     return false;
   }

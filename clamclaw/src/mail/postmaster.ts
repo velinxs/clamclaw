@@ -9,7 +9,7 @@
 // flagged mail goes to <store>/quarantine/ and is never written to the workspace.
 // The sender gets 201 either way, so an attacker cannot probe the scanner.
 
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,6 +29,11 @@ export type PostmasterOptions = {
 };
 
 export const MAX_MAIL = 1024 * 1024;
+/** Unknown senders get strict (classifier) scanning, which costs CPU: keep their mail small. */
+export const MAX_UNKNOWN_MAIL = 64 * 1024;
+const RATE_PER_MIN = 60;
+// RFC 3339 as OpenFused (chrono) and JavaScript emit it; rejects free-form dates.
+const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
 const MAX_SKEW_MS = 600_000; // OpenFused rejects messages more than 10 minutes off
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
@@ -41,23 +46,26 @@ const count = (dir: string, ext: string) => {
   }
 };
 
-function render(m: SignedMessage, text: string, peer: Peer | undefined, report: Report): string {
-  return [
+function render(m: SignedMessage, text: string, peer: Peer | undefined, report: Report, ts: number): string {
+  // Every header value is either ours or canonicalized: senders cannot inject lines.
+  const lines = [
     "---",
-    `from: ${safe(peer?.name ?? m.from)}`,
-    `sender_id: ${safe(m.from)}`,
+    peer ? `from: ${safe(peer.name)}` : `from: unknown-${fingerprint(m.publicKey)}`,
+    `claimed_from: ${safe(m.from)}`,
+    `sender_id: ${fingerprint(m.publicKey)}`,
     `known_peer: ${peer !== undefined}`,
     `trusted: ${peer?.trusted === true}`,
     "verified: true",
-    `encrypted: ${m.encrypted}`,
-    `sent: ${m.timestamp}`,
+    `encrypted: ${m.encrypted === true}`,
+    `sent: ${new Date(ts).toISOString()}`,
     `received: ${new Date().toISOString()}`,
     `verdict: ${report.verdict}`,
     "---",
     "",
     text,
     "",
-  ].join("\n");
+  ];
+  return lines.join("\n");
 }
 
 export async function startPostmaster(opts: PostmasterOptions) {
@@ -79,7 +87,17 @@ export async function startPostmaster(opts: PostmasterOptions) {
     return true;
   };
 
-  const server = createServer(async (req, res) => {
+  // Simple per-IP rate limit: unauthenticated senders cost CPU (strict scan) and disk.
+  const hits = new Map<string, number[]>();
+  const allowed = (ip: string) => {
+    const now = Date.now();
+    const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000);
+    recent.push(now);
+    hits.set(ip, recent);
+    return recent.length <= RATE_PER_MIN;
+  };
+
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
     const send = (status: number, body: unknown) => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
@@ -94,6 +112,7 @@ export async function startPostmaster(opts: PostmasterOptions) {
     // OpenFused also accepts POST /inbox/{name} for multi-tenant compatibility.
     const isInbox = req.url === "/inbox" || /^\/inbox\/[^/]+$/.test(req.url ?? "");
     if (req.method !== "POST" || !isInbox) return send(404, { error: "not found" });
+    if (!allowed(req.socket.remoteAddress ?? "?")) return send(429, { error: "rate limited" });
 
     const chunks: Buffer[] = [];
     let size = 0;
@@ -102,17 +121,26 @@ export async function startPostmaster(opts: PostmasterOptions) {
       if (size > MAX_MAIL) return send(413, { error: "too large" });
       chunks.push(c);
     }
-    let m: SignedMessage;
+    let parsed: unknown;
     try {
-      m = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     } catch {
       return send(400, { error: "invalid JSON" });
     }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return send(400, { error: "not an object" });
+    const m = parsed as SignedMessage;
     const fields = ["from", "timestamp", "message", "signature", "publicKey"] as const;
     if (fields.some((f) => typeof m[f] !== "string")) return send(400, { error: "missing fields" });
+    if (m.encrypted !== undefined && typeof m.encrypted !== "boolean") return send(400, { error: "bad encrypted flag" });
+    if (!RFC3339.test(m.timestamp)) return send(400, { error: "bad timestamp" });
     if (!verifyMessage(m)) return send(403, { error: "bad signature" });
     const ts = Date.parse(m.timestamp);
     if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > MAX_SKEW_MS) return send(403, { error: "stale" });
+
+    // Identity is the signing key, not the claimed name.
+    const peer = opts.peers.find((p) => p.publicKey.toLowerCase() === m.publicKey.toLowerCase());
+    if (!peer && size > MAX_UNKNOWN_MAIL) return send(413, { error: "too large for an unknown sender" });
+    // verifyMessage only accepts the canonical signature encoding, so the string is a safe replay key.
     if (!remember(m.signature)) return send(409, { error: "replay" });
 
     let text: string;
@@ -122,18 +150,31 @@ export async function startPostmaster(opts: PostmasterOptions) {
       return send(400, { error: "cannot decrypt" });
     }
 
-    // Identity is the signing key, not the claimed name.
-    const peer = opts.peers.find((p) => p.publicKey === m.publicKey.trim());
     const report = await opts.engine.scanText(text, { strict: peer?.trusted !== true });
-    const base = `${stamp()}_from-${safe(peer?.name ?? m.from)}-${fingerprint(m.publicKey)}_to-${safe(opts.name)}`;
+    const who = peer ? safe(peer.name) : "unknown";
+    const base = `${stamp()}_from-${who}-${fingerprint(m.publicKey)}_to-${safe(opts.name)}`;
     writeFileSync(join(dirs.raw, `${base}.json`), JSON.stringify(m));
 
     if (report.verdict === "clean") {
-      writeFileSync(join(dirs.inbox, `${base}.md`), render(m, text, peer, report));
+      writeFileSync(join(dirs.inbox, `${base}.md`), render(m, text, peer, report, ts));
     } else {
       writeFileSync(join(dirs.quarantine, `${base}.json`), JSON.stringify({ message: m, report }, null, 2));
     }
     send(201, { status: "accepted" });
+  };
+
+  const server = createServer((req, res) => {
+    // Never let one bad request take the Gateway process down.
+    handle(req, res).catch(() => {
+      if (!res.headersSent) {
+        try {
+          res.writeHead(500, { "content-type": "application/json" });
+          res.end('{"error":"internal"}');
+        } catch {
+          // socket already gone
+        }
+      }
+    });
   });
 
   await new Promise<void>((resolve) => server.listen(opts.port, opts.bind, resolve));

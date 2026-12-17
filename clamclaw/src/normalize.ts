@@ -29,6 +29,18 @@ const isZeroWidth = (c: number) =>
   (c >= 0x200b && c <= 0x200f) || (c >= 0x2060 && c <= 0x2064) || c === 0xfeff;
 const isBidi = (c: number) => (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
 const isTag = (c: number) => c >= 0xe0000 && c <= 0xe007f;
+// ZWNJ, ZWJ, LRM, RLM: normal in emoji sequences and in Persian, Arabic, Hebrew
+// and Indic text. Stripped before matching, but not counted as suspicious.
+const isBenignJoiner = (c: number) => c >= 0x200c && c <= 0x200f;
+// The only recommended subdivision flag emoji (England, Scotland, Wales) are
+// U+1F3F4 + tag letters + CANCEL TAG. Exactly those are emoji, not smuggled text;
+// anything else in the tag block is decoded and flagged.
+const FLAGS = ["gbeng", "gbsct", "gbwls"].map((code) => [0x1f3f4, ...[...code].map((ch) => 0xe0000 + ch.charCodeAt(0)), 0xe007f]);
+function flagLength(cps: number[], i: number): number {
+  if (cps[i] !== 0x1f3f4) return 0;
+  const f = FLAGS.find((seq) => seq.every((c, k) => cps[i + k] === c));
+  return f ? f.length : 0;
+}
 
 function decodeEntities(s: string): string {
   return s.replace(ENTITY, (m, body: string) => {
@@ -58,11 +70,19 @@ export function normalize(input: string): Normalized {
   let bidi = 0;
   let tagText = "";
   let visible = "";
-  for (const ch of src) {
-    const c = ch.codePointAt(0)!;
-    if (isTag(c)) {
+  const cps = Array.from(src, (ch) => ch.codePointAt(0)!);
+  for (let i = 0; i < cps.length; i++) {
+    const c = cps[i];
+    const ch = String.fromCodePoint(c);
+    const flag = flagLength(cps, i);
+    if (flag) {
+      visible += String.fromCodePoint(...cps.slice(i, i + flag));
+      i += flag - 1;
+    } else if (isTag(c)) {
       const ascii = c - 0xe0000;
       if (ascii >= 0x20 && ascii < 0x7f) tagText += String.fromCharCode(ascii);
+    } else if (isBenignJoiner(c)) {
+      // dropped silently
     } else if (isZeroWidth(c)) {
       zw++;
     } else if (isBidi(c)) {
@@ -119,7 +139,7 @@ export function stripHidden(input: string): string {
   let out = "";
   for (const ch of input.replace(COMMENT, "")) {
     const c = ch.codePointAt(0)!;
-    if (!isTag(c) && !isZeroWidth(c) && !isBidi(c)) out += ch;
+    if (isBenignJoiner(c) || (!isTag(c) && !isZeroWidth(c) && !isBidi(c))) out += ch;
   }
   return out;
 }

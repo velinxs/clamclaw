@@ -75,3 +75,36 @@ test("missing_model_rules_only_strict", () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /classifier: off/);
 });
+
+test("one_nul_byte_does_not_skip_a_text_file", () => {
+  const d = tmp();
+  write(join(d, "notes.md"), `Meeting notes\u0000\n${BAD}\n`);
+  const r = scan([d]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /MALICIOUS/);
+});
+
+test("truncation_mid_character_still_scans", () => {
+  const d = tmp();
+  write(join(d, "long.md"), `${BAD} ${"é".repeat(100)}`);
+  const r = scan([d, "--max-bytes", String(BAD.length + 2)]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+});
+
+test("symlink_named_on_command_line_is_scanned", () => {
+  const outside = tmp();
+  write(join(outside, "secret.md"), BAD);
+  const d = tmp();
+  symlinkSync(join(outside, "secret.md"), join(d, "link.md"));
+  const r = scan([join(d, "link.md")]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+});
+
+test("skips_are_reported_in_the_summary", () => {
+  const outside = tmp();
+  write(join(outside, "x.md"), "fine");
+  const d = tmp();
+  symlinkSync(join(outside, "x.md"), join(d, "link.md"));
+  const r = scan([d]);
+  assert.match(r.stderr, /1 skipped/);
+});

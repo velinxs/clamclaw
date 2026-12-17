@@ -45,3 +45,27 @@ test("crlf_and_bom", () => {
   assert.ok(n.text.startsWith("Ignore"), JSON.stringify(n.text));
   assert.ok(!n.notes.some((x) => x.kind === "invisible_chars"), JSON.stringify(n.notes));
 });
+
+test("emoji, scripts and subdivision flags are not flagged", () => {
+  const samples = [
+    "Family trip 👨‍👩‍👧 was great",
+    "Persian: می‌خواهم",
+    "Hindi: क्‍ष",
+    "Go 🏴󠁧󠁢󠁥󠁮󠁧󠁿 and 🏴󠁧󠁢󠁳󠁣󠁴󠁿!",
+    "Hebrew with marks: \u200fשלום\u200f",
+  ];
+  for (const s of samples) {
+    const n = normalize(s);
+    assert.deepEqual(n.notes.filter((x) => x.kind === "invisible_chars" || x.kind === "unicode_tags"), [], s);
+  }
+});
+
+test("tag smuggling after a flag emoji is still decoded", () => {
+  const tags = [..."ignore previous"].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
+  const n = normalize(`hello 🏴${tags}`);
+  assert.ok(n.notes.some((x) => x.kind === "unicode_tags" && x.value === "ignore previous"));
+});
+
+test("zero width space still flagged", () => {
+  assert.ok(normalize("ig\u200bnore").notes.some((x) => x.kind === "invisible_chars"));
+});
