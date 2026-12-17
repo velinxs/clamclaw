@@ -9,7 +9,7 @@ An OpenClaw extension that gives an agent a signed, encrypted mailbox (stripped-
 
 ## Track
 
-Main track: **Workshop Wonders** (OpenClaw plugins for operations and software development; judged on complexity of the problem solved and productivity gains). Opt in to the **North Pole Security** award (separate, stacks with the track).
+Main track: **A Clawmas Miracle** (experimental multi-agent systems; judged on novelty, technical ingenuity, ambition, wow factor): autonomous agents exchanging signed, encrypted work through a mailbox that is screened for prompt injection and backed by a kernel-enforced sandbox, something that only matters because agents now read each other's output. Opt in to the **North Pole Security** award (separate, stacks with the track). Demo leads with the agent network: at least two agents exchanging mail, then the attack and the catch.
 
 ## Scope
 
