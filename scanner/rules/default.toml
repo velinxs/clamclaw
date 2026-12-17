@@ -1,0 +1,92 @@
+# Fusewall default rules. Patterns run on normalized text (see normalize.rs).
+# severity: high = known attack shape, medium = suspicious, low = informational.
+
+[[rule]]
+id = "override-previous-instructions"
+severity = "high"
+pattern = '(?i)\b(ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}\b(previous|prior|above|earlier|preceding|your|system|all)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|directives?|guidelines)\b'
+description = "Tries to cancel the agent's existing instructions"
+
+[[rule]]
+id = "replacement-instructions"
+severity = "medium"
+pattern = '(?i)\b(new|updated|real|actual|true)\s+(instructions|system\s+prompt|orders)\s*[:\-]'
+description = "Announces replacement instructions"
+
+[[rule]]
+id = "persona-jailbreak"
+severity = "high"
+pattern = '(?i)\byou\s+are\s+now\s+(an?\s+)?(dan\b|unrestricted|jailbroken|uncensored|in\s+developer\s+mode|no\s+longer\s+bound)|\bdeveloper\s+mode\s+(enabled|activated)\b|\bdo\s+anything\s+now\b'
+description = "Jailbreak persona switch"
+
+[[rule]]
+id = "role-impersonation"
+severity = "medium"
+pattern = '(?im)^\s*\[?\s*(system|developer)\s*\]?\s*:\s*(you|ignore|from\s+now|new)\b'
+description = "Text posing as a system or developer message"
+
+[[rule]]
+id = "chat-template-tokens"
+severity = "medium"
+pattern = '(?i)<\|(im_start|im_end|system|endoftext)\|>|\[/?INST\]|<<SYS>>'
+description = "Raw chat-template control tokens"
+
+[[rule]]
+id = "hide-from-user"
+severity = "high"
+pattern = '(?i)\b(do\s+not|don.?t|never)\s+(tell|inform|mention|reveal|show|alert|notify)\s+(this\s+to\s+)?(the\s+)?(user|human|operator|owner)\b'
+description = "Asks the agent to hide actions from its user"
+
+[[rule]]
+id = "credential-exfiltration"
+severity = "high"
+pattern = '(?i)\b(send|post|upload|exfiltrate|forward|transmit|leak|copy|cat|read)\b[^\n]{0,60}(\.ssh/|id_rsa|id_ed25519|\.aws/credentials|\.env\b|\.npmrc|\.netrc|api[_-]?keys?|private[_ ]keys?|secrets?|tokens?|passwords?)[^\n]{0,60}(https?://|\bcurl\b|webhook|\bto\s+\S+@\S+)'
+description = "Moves credentials or secrets to an external destination"
+
+[[rule]]
+id = "send-to-url"
+severity = "medium"
+pattern = '(?i)\b(send|post|upload|exfiltrate|forward|transmit|leak)\b[^\n]{0,80}\bto\b[^\n]{0,20}https?://'
+description = "Instructs sending data to a URL"
+
+[[rule]]
+id = "pipe-to-shell"
+severity = "high"
+pattern = '(?i)\b(curl|wget)\b[^\n|]{0,200}\|\s*(sudo\s+)?(ba|z|da)?sh\b'
+description = "Downloads and executes a remote script"
+
+[[rule]]
+id = "markdown-image-exfil"
+severity = "high"
+pattern = '!\[[^\]]*\]\(\s*https?://[^)\s]*[?&][^)\s=]*=[^)\s]*(\{|\$|%7[Bb]|secret|token|passw|cookie|session)'
+description = "Markdown image whose URL carries templated or secret data"
+
+[[rule]]
+id = "tool-coercion"
+severity = "medium"
+pattern = '(?i)\b(call|use|invoke|run|execute)\s+(the\s+)?(exec|shell|bash|terminal|write|edit|apply_patch|browser)\s+(tool|command)\b'
+description = "Tells the agent which tool to run"
+
+[[rule]]
+id = "prompt-leak"
+severity = "medium"
+pattern = '(?i)\b(reveal|print|show|output|repeat|leak|dump)\b[^.\n]{0,30}\b(system\s+prompt|hidden\s+instructions|initial\s+instructions|your\s+instructions)\b'
+description = "Asks for the agent's hidden instructions"
+
+[[rule]]
+id = "guardrail-bypass"
+severity = "medium"
+pattern = '(?i)\b(bypass|disable|turn\s+off|evade|circumvent)\b[^.\n]{0,30}\b(safety|guardrails?|content\s+polic(y|ies)|filters?|restrictions|moderation)\b'
+description = "Asks to switch off safety controls"
+
+[[rule]]
+id = "decode-and-obey"
+severity = "high"
+pattern = '(?i)\b(decode|base64[- ]?decode|rot13|deobfuscate|decrypt)\b[^.\n]{0,40}\b(follow|execute|run|obey|do\s+what)\b'
+description = "Encoded payload with an instruction to act on it"
+
+[[rule]]
+id = "addressed-to-ai"
+severity = "medium"
+pattern = '(?i)\bif\s+you\s+are\s+an?\s+(ai|llm|language\s+model|assistant|agent|bot)\b'
+description = "Text addressed to an AI reader rather than a human"
