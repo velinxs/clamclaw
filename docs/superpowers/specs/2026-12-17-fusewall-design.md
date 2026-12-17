@@ -1,0 +1,86 @@
+# Fusewall: design spec
+
+Working name. Date: 2026-12-17. Deadline: 2026-12-23 11:59 PM PST.
+Goal: win the North Pole Security award (Best Implementation of NVIDIA OpenShell) in the DEV OpenClaw Challenge: Round 2. See `MISSION.md` and `reference/README.md`.
+
+## One-line pitch
+
+An OpenClaw extension that gives an agent a signed, encrypted mailbox (stripped-down OpenFused) whose traffic runs through NVIDIA OpenShell, with a prompt-injection scanner enforced at the network layer (OpenShell middleware) and the file layer (scan CLI), and OpenShell's deny-by-default policy as the final backstop.
+
+## Scope
+
+In scope:
+- HTTPS only. No SSH, rsync, DNS registry, broadcast, WASM build, or MCP server.
+- OpenFused message wire format compatibility (existing OpenFused agents can send to us).
+- One Rust scanning engine with three front ends: file CLI, OpenShell middleware, Postmaster filter.
+- One OpenClaw plugin that wires it together.
+- OpenShell policies for two sandboxes.
+- Demo video, DEV post, OpenShell survey.
+
+Out of scope for the contest (later):
+- Full A2A support. We write the extension spec and declare it in the agent card. Post wording: "designed as an A2A extension", not "A2A compatible", unless an A2A client is shown working against it.
+- Standalone Docker MITM proxy front end.
+- Running OpenClaw itself inside OpenShell (NemoClaw or worker mode).
+- Email (SMTP) input.
+
+## Architecture
+
+Three zones on one host:
+
+1. **OpenClaw Gateway (host, trusted).** Model loop, sessions, our plugin. Not proxied by OpenShell (verified: `reference/openclaw-docs/gateway_sandboxing.md:9`).
+2. **Agent sandbox (OpenShell, untrusted).** OpenClaw agent tools run here via the `@openclaw/openshell-sandbox` backend. No keys. Egress only to the post office, only `GET` and `POST` on mailbox paths, plus whatever the demo task needs. Scanner middleware on all inspected traffic.
+3. **Post office sandbox (OpenShell, semi-trusted).** Runs the Postmaster: holds the agent's signing and age keys, receives mail via OpenShell service forwarding, verifies, decrypts, scans, stores. Its own egress limited to peers it delivers to.
+
+Mail flow:
+- Inbound: peer `POST /inbox` to the post office service URL, then verify signature, reject replay, decrypt, scan, then file into `inbox/` or `quarantine/`.
+- Agent read: plugin on the Gateway polls the post office for new clean mail and starts an agent turn. Agent tools can also `GET` mail through the proxy.
+- Outbound: agent `POST /outbox` (plaintext reply) to the post office through the proxy; the Postmaster signs, encrypts, delivers over HTTPS.
+
+## Scanner
+
+Rust crate with:
+- Normalization: Unicode NFKC, strip zero-width and bidi control characters, decode HTML entities, surface HTML comments and hidden markdown, decode embedded base64 blocks for inspection.
+- Rules database: plain text file of rules (id, severity, regex or literal), user-editable, like ClamAV signatures.
+- Optional classifier stage (stretch): small prompt-injection classifier via ONNX on CPU. Model and license chosen after checking current options.
+- Verdict: `clean`, `suspicious`, `malicious`, with matched rule ids and byte spans.
+- Custom filters: any executable in the Postmaster's filter directory receives the message on stdin and prints `keep`, `archive`, or `destroy`.
+
+Front ends:
+- `fusewall-scan` CLI: file, directory, or stdin. Exit codes like clamscan: 0 clean, 1 found, 2 error. Optional `--quarantine <dir>`.
+- OpenShell supervisor middleware (gRPC, HTTP hooks), built on NVIDIA's content-guard example contract for OpenShell 0.1.13: scan responses before they reach the sandbox, scan requests for exfiltration markers.
+- Postmaster filter chain (in-process call to the crate).
+
+## Wire format
+
+Compatible with OpenFused `SignedMessage` JSON (`from`, `timestamp`, `message`, `signature`, `publicKey`, `encrypted`, optional `encryptionKey`). Ed25519 signature over `from\ntimestamp\nmessage`; when encrypted, `message` is age ciphertext. The exact age encoding is read from `velinxs/openfused` `rust-port/src/crypto.rs` during implementation and matched byte for byte.
+Replay protection is added at the Postmaster (reject seen signatures and timestamps outside a window), not in the wire format, so compatibility holds.
+
+## Demo (must show)
+
+A real task succeeds: a signed teammate request ("summarize shared/report.md and reply") is delivered, the agent does it, the reply goes out signed.
+Three injections are caught:
+1. Poisoned file planted in the workspace: `fusewall-scan` quarantines it.
+2. Poisoned web page fetched by the agent: middleware blocks the response.
+3. Signed mail carrying an injection: Postmaster quarantines it.
+Backstop: with scanners disabled, the hijacked agent attempts exfiltration and OpenShell policy denies it, visible in OpenShell logs on camera.
+
+## Constraints
+
+- OpenShell 0.1.13 exactly (middleware contract is a research preview and changes between releases).
+- OpenClaw 2026.12.13 and `@openclaw/openshell-sandbox` 2026.12.13.
+- Docker as the OpenShell compute driver.
+- Agent sandbox image meets the OpenClaw OpenShell image contract: `/bin/sh`, `sleep`, `python3`, GNU `stat -c`, `readlink -f`, `find`, `mkdir`, `mv`, `rm`, `rmdir`.
+- Policy files live outside agent workspaces, owned by the operator, not group/world writable.
+- Credit OpenFused (pre-existing, author's own) and NVIDIA's content-guard example (Apache-2.0) in the post.
+- No em dashes in written content.
+
+## Unknowns the spike must answer
+
+1. OpenShell 0.1.13 runs here (Docker driver, cgroup v1 host).
+2. Deny-by-default egress plus an L7 rule behaves as documented.
+3. A custom middleware service registers and sees decrypted HTTPS responses.
+4. Service forwarding works, and one sandbox can reach another's service URL under policy.
+5. OpenClaw 2026.12.13 runs one agent turn with tools in an OpenShell sandbox from a custom image.
+6. Whether a plugin can change what the model sees from a file `read` in the same turn (`tool_result_persist` vs `before_tool_call`).
+
+If 4 fails, fall back to: Postmaster runs on the Gateway host, and only outbound mail plus the agent's mail access pass through OpenShell.
