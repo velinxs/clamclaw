@@ -40,10 +40,3 @@ Exit codes: `0` nothing found, `1` suspicious or malicious found, `2` error. Bin
 - Inference and tokenization: [transformers.js](https://github.com/huggingface/transformers.js).
 - An earlier Rust version of the engine (same rules and tests) is in git history under `scanner/`.
 
-## Local scan service
-
-```bash
-clamclaw serve --port 18799        # POST /scan {"text": "...", "strict": true}  ->  report JSON
-```
-
-Binds 127.0.0.1 only. Used by the OpenShell middleware adapter and the OpenClaw plugin.

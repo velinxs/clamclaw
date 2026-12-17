@@ -33,11 +33,11 @@ Out of scope for the contest (later):
 Two zones, one install. No extra containers beyond the sandbox OpenShell already creates for the agent's tools.
 
 1. **OpenClaw Gateway (host, trusted).** Model loop, sessions, and our plugin. The Postmaster runs inside the plugin, in the same process, and holds the agent's signing and age keys. Not proxied by OpenShell (verified: `reference/openclaw-docs/gateway_sandboxing.md:9`).
-2. **Agent sandbox (OpenShell, untrusted).** OpenClaw agent tools run here via the `@openclaw/openshell-sandbox` backend. No keys. Egress only to the Postmaster at `host.openshell.internal:<port>`, only `GET` and `POST` on mailbox paths, plus whatever the demo task needs. Scanner middleware on all inspected traffic, including the Postmaster host. Same pattern as NVIDIA's content-guard example policy (`reference/nvidia-openshell/example-content-guard/policy.yaml`).
+2. **Agent sandbox (OpenShell, untrusted).** OpenClaw agent tools run here via the `@openclaw/openshell-sandbox` backend. No keys. Egress only to the Postmaster at `host.openshell.internal:<port>`, only `GET` and `POST` on mailbox paths, plus whatever the demo task needs. No OpenShell middleware (dropped for scope: tool results, including web fetches, are already scanned by the plugin's tool-result hook).
 
 Mail flow:
 - Inbound: a peer `POST /inbox` to the Postmaster on port 8443 by default (a Cloudflare-proxied HTTPS port), configurable. Locally that is a plain port; for internet peers, an optional named Cloudflare tunnel (`cloudflared`) to that port, so no open inbound ports. The Postmaster verifies the signature, rejects replays, decrypts, scans, and files into `inbox/` or `quarantine/`. OpenShell does not see this leg; the Postmaster's own scan covers it.
-- Agent read: no wake-up. On the agent's next turn the plugin adds a one-line inbox notice; agent tools then fetch mail with `GET` from the Postmaster through the OpenShell proxy, so the scanner middleware inspects the plaintext a second time on the way into the sandbox.
+- Agent read: no wake-up. On the agent's next turn the plugin adds a one-line inbox notice; agent tools then fetch mail with `GET` from the Postmaster through the OpenShell proxy, where the policy allows only the mailbox paths.
 - Outbound: the agent `POST /outbox` (plaintext reply) to the Postmaster through the proxy; the Postmaster signs, encrypts, and delivers over HTTPS.
 
 ## Primary inputs
@@ -49,7 +49,7 @@ The things clamclaw is for: markdown mail between agents and shared markdown con
 
 ## No LLM in the Postmaster
 
-The Postmaster is plain code: receive, verify, decrypt, scan (rules and the small local classifier), file. No model calls, no polling, no scheduled OpenClaw automation (those run an agent turn every time they fire, mail or not). Mail never wakes the model. Clean mail waits in `inbox/`; the next time the agent runs anyway, the plugin's `before_prompt_build` hook appends one line to that turn's context (for example "3 new messages in inbox/ (scanned clean), 1 quarantined"), so pickup costs no extra model calls (`reference/openclaw-docs/plugins_hooks_prompt-and-session.md`). No file watcher: every entry point already has its own scan trigger. Mail and shared context from peers are scanned inside the Postmaster's `POST /inbox` handler before anything is written; web content is scanned by the OpenShell middleware; anything the agent reads from disk (including files planted another way) is scanned by the tool-result hook.
+The Postmaster is plain code: receive, verify, decrypt, scan (rules and the small local classifier), file. No model calls, no polling, no scheduled OpenClaw automation (those run an agent turn every time they fire, mail or not). Mail never wakes the model. Clean mail waits in `inbox/`; the next time the agent runs anyway, the plugin's `before_prompt_build` hook appends one line to that turn's context (for example "3 new messages in inbox/ (scanned clean), 1 quarantined"), so pickup costs no extra model calls (`reference/openclaw-docs/plugins_hooks_prompt-and-session.md`). No file watcher: every entry point already has its own scan trigger. Mail and shared context from peers are scanned inside the Postmaster's `POST /inbox` handler before anything is written; web content comes back as a tool result; anything the agent reads from disk (including files planted another way) is scanned by the tool-result hook.
 
 ## Scanner (the focus)
 

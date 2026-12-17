@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // clamclaw: clamscan-style prompt-injection scanning for agent inputs.
 //   clamclaw scan [paths...|-] [--strict] [--json] [--quarantine dir] [--rules f] [--model-dir d] [--max-bytes n]
-//   clamclaw serve [--port 18799] [--model-dir d]
 // Exit codes (scan): 0 nothing found, 1 suspicious or malicious found, 2 error.
 
 import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
@@ -10,7 +9,6 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { Engine, type Report } from "./engine.ts";
 import { RuleSet } from "./rules.ts";
-import { startServer } from "./server.ts";
 
 const DEFAULT_MODEL_DIR = fileURLToPath(new URL("../models/bert-tiny-injection-detector", import.meta.url));
 
@@ -126,20 +124,10 @@ async function scan(argv: string[]): Promise<number> {
   return flagged > 0 ? 1 : 0;
 }
 
-async function serve(argv: string[]): Promise<number> {
-  const { values } = parseArgs({
-    args: argv,
-    options: { port: { type: "string", default: "18799" }, "model-dir": { type: "string" } },
-  });
-  const s = await startServer({ port: Number(values.port), modelDir: modelDir(values["model-dir"]) });
-  console.error(`clamclaw scan service on http://127.0.0.1:${s.port}`);
-  return new Promise(() => {});
-}
-
 const [cmd, ...rest] = process.argv.slice(2);
-const run = cmd === "scan" ? scan : cmd === "serve" ? serve : null;
+const run = cmd === "scan" ? scan : null;
 if (!run) {
-  console.error("usage: clamclaw <scan|serve> ...");
+  console.error("usage: clamclaw scan <paths...|-> [--strict] [--json] [--quarantine dir]");
   process.exit(2);
 }
 run(rest).then(
