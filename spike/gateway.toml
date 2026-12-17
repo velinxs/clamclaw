@@ -17,3 +17,5 @@ supervisor_network_mode = "host"
 # This cloud environment egresses through a local TLS-intercepting proxy.
 https_proxy = "http://127.0.0.1:44661"
 proxy_ca_bundle = "/root/.ccr/ca-bundle.crt"
+# This environment's proxy rejects CONNECT to raw IPs.
+proxy_connect_by_hostname = true

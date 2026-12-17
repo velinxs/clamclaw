@@ -17,3 +17,21 @@ What happened:
 Consequence for the design:
 - **Target OpenShell 0.1.9 (snap stable)**, not 0.1.13. 0.1.9 already has supervisor middleware with HTTP hooks (`docs.nvidia.com/openshell/v0.1.9/extensibility/supervisor-middleware/operations.md`). Re-check the version on Dec 22 in case stable moves.
 - Setup instructions for users: `snap install openshell` on Linux, Homebrew on macOS.
+
+## Task 2: Deny-by-default egress and an L7 rule (2026-12-17): PASS
+
+Policy: `spike/policy-l7.yaml` (default filesystem section + one `network_policies` entry: `httpbin.org:443`, `protocol: rest`, `enforcement: enforce`, allow `GET /get`, binary `/usr/bin/curl`). Image: `spike/agent-image/Dockerfile` (python:3.13-slim + curl).
+
+Results (inside the sandbox, `spike/l7-checks.sh`):
+1. `curl GET https://httpbin.org/get` -> 200. Log: `HTTP:GET [INFO] ALLOWED GET https://httpbin.org/get [policy:httpbin_get_only engine:l7]`.
+2. `curl -X POST https://httpbin.org/post` -> 403 with JSON `{"error":"policy_denied","policy":"httpbin_get_only","rule":"POST /post",...,"layer":"l7"}`. Log: `HTTP:POST [MED] DENIED ...`.
+3. `curl https://example.com` -> connection refused. Log: `NET:OPEN [MED] DENIED /usr/bin/curl(0) -> example.com:443 [reason:transparent_tcp_policy_denied]`.
+4. `python3` to the allowed host -> `Permission denied`. Log names the kernel-resolved binary `/usr/local/bin/python3.13` as not allowed.
+
+Gotchas found:
+- **L7 rules default to `enforcement: audit` in 0.1.9**: violations are logged but allowed. Every inspected endpoint in our policies must set `enforcement: enforce`. Worth mentioning in the OpenShell feedback.
+- 0.1.9 has no `openshell policy lint`; validation happens at `sandbox create`.
+- Policy binary paths must be the kernel-resolved target (`readlink -f`), e.g. `/usr/local/bin/python3.13`, not `/usr/bin/python3`.
+- `openshell sandbox create` cannot combine `--upload` with a command; pass small scripts inline.
+- In this environment the supervisor needs `proxy_connect_by_hostname = true` (the agent proxy rejects CONNECT to raw IPs). Not needed on a normal host.
+- Logs: `openshell logs <sandbox>` shows OCSF lines (`NET:OPEN`, `HTTP:GET/POST` with ALLOWED/DENIED). Good on-camera evidence.
