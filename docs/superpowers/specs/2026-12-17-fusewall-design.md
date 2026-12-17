@@ -7,6 +7,10 @@ Goal: win the North Pole Security award (Best Implementation of NVIDIA OpenShell
 
 An OpenClaw extension that gives an agent a signed, encrypted mailbox (stripped-down OpenFused) whose traffic runs through NVIDIA OpenShell, with a prompt-injection scanner enforced at the network layer (OpenShell middleware) and the file layer (scan CLI), and OpenShell's deny-by-default policy as the final backstop.
 
+## Track
+
+Main track: **Workshop Wonders** (OpenClaw plugins for operations and software development; judged on complexity of the problem solved and productivity gains). Opt in to the **North Pole Security** award (separate, stacks with the track).
+
 ## Scope
 
 In scope:
