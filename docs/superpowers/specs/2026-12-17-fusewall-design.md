@@ -69,7 +69,7 @@ Backstop: with scanners disabled, the hijacked agent attempts exfiltration and O
 
 ## Constraints
 
-- OpenShell 0.1.13 exactly (middleware contract is a research preview and changes between releases).
+- OpenShell 0.1.9 (Snap Store stable channel, what Linux users install today; see `docs/spike/FINDINGS.md` Task 1). Middleware contract is a research preview, so pin it.
 - OpenClaw 2026.12.13 and `@openclaw/openshell-sandbox` 2026.12.13.
 - Docker as the OpenShell compute driver.
 - Install footprint for a user: OpenShell, OpenClaw, our plugin. Tunnel optional.

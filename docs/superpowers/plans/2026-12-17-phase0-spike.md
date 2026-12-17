@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- OpenShell version: `0.1.13` exactly.
+- OpenShell version: `0.1.9` (snap stable). Changed from 0.1.13 by Task 1 findings.
 - OpenClaw and plugin version: `2026.12.13` exactly.
 - Compute driver: Docker (no KVM here; cgroup v1 host).
 - Nothing from the spike ships. Throwaway files live under `spike/`.
