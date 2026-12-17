@@ -1,7 +1,8 @@
 // Postmaster: lightweight OpenFused-compatible inbox with prompt-injection screening.
 //
 // POST /inbox  signed (optionally age-encrypted) message, OpenFused wire format
-// GET  /profile  { name, publicKey, encryptionKey } for peers to import
+// GET  /config   { id, name, publicKey, encryptionKey } for peers to import (OpenFused format)
+// GET  /profile  PROFILE.md-style text (OpenFused format)
 //
 // No LLM here. Order of checks: size, JSON, signature, freshness, replay,
 // decrypt, scan. Clean mail is rendered as markdown into <workspace>/inbox/;
@@ -82,10 +83,16 @@ export async function startPostmaster(opts: PostmasterOptions) {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
     };
-    if (req.method === "GET" && req.url === "/profile") {
-      return send(200, { name: opts.name, publicKey: keys.publicKey, encryptionKey: keys.encryptionKey });
+    if (req.method === "GET" && req.url === "/config") {
+      return send(200, { id: fingerprint(keys.publicKey), name: opts.name, publicKey: keys.publicKey, encryptionKey: keys.encryptionKey });
     }
-    if (req.method !== "POST" || req.url !== "/inbox") return send(404, { error: "not found" });
+    if (req.method === "GET" && req.url === "/profile") {
+      res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+      return res.end(`# ${opts.name}\n\nclamclaw mailbox (OpenFused-compatible).\n\n- signing key: ${keys.publicKey}\n- encryption key: ${keys.encryptionKey}\n`);
+    }
+    // OpenFused also accepts POST /inbox/{name} for multi-tenant compatibility.
+    const isInbox = req.url === "/inbox" || /^\/inbox\/[^/]+$/.test(req.url ?? "");
+    if (req.method !== "POST" || !isInbox) return send(404, { error: "not found" });
 
     const chunks: Buffer[] = [];
     let size = 0;

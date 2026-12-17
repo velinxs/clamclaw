@@ -38,10 +38,18 @@ test("postmaster", async (t) => {
   const s = await setup();
   t.after(() => s.pm.close());
 
-  await t.test("profile exposes public keys only", async () => {
-    const p = await (await fetch(`http://127.0.0.1:${s.pm.port}/profile`)).json();
-    assert.deepEqual(Object.keys(p).sort(), ["encryptionKey", "name", "publicKey"]);
+  await t.test("config exposes public keys only (OpenFused /config format)", async () => {
+    const p = await (await fetch(`http://127.0.0.1:${s.pm.port}/config`)).json();
+    assert.deepEqual(Object.keys(p).sort(), ["encryptionKey", "id", "name", "publicKey"]);
     assert.equal(p.publicKey, s.me.publicKey);
+    const profile = await (await fetch(`http://127.0.0.1:${s.pm.port}/profile`)).text();
+    assert.match(profile, /^# molty/);
+  });
+
+  await t.test("POST /inbox/{name} alias accepted", async () => {
+    const m = signMessage(s.aliceKeys, "alice", "via alias");
+    const r = await fetch(`http://127.0.0.1:${s.pm.port}/inbox/molty`, { method: "POST", body: JSON.stringify(m) });
+    assert.equal(r.status, 201);
   });
 
   await t.test("encrypted mail from trusted peer lands in inbox as markdown", async () => {

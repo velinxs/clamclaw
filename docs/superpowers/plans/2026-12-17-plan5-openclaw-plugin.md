@@ -38,7 +38,7 @@
 
 ### Task 2: Postmaster service (`src/mail/postmaster.ts`)
 
-**Interfaces:** `startPostmaster(opts: { name, storeDir, workspaceDir, port, bind, engine, peers: Peer[] }): Promise<{ port; close() }>` where `Peer = { name, publicKey, encryptionKey, endpoint?, trusted? }`. Routes: `POST /inbox`, `GET /profile` (name, publicKey, encryptionKey; for peers to import). On accepted mail: store raw JSON in `<store>/inbox/`, decrypt, scan (strict unless trusted), then render `<workspace>/inbox/<ts>-<from>.md` with a header (`from`, `verified`, `trusted`, `verdict`) or move to `<store>/quarantine/` with the report.
+**Interfaces:** `startPostmaster(opts: { name, storeDir, workspaceDir, port, bind, engine, peers: Peer[] }): Promise<{ port; close() }>` where `Peer = { name, publicKey, encryptionKey, endpoint?, trusted? }`. Routes: `POST /inbox` (and `/inbox/{name}`), `GET /config` (id, name, publicKey, encryptionKey; OpenFused format), `GET /profile` (text). On accepted mail: store raw JSON in `<store>/inbox/`, decrypt, scan (strict unless trusted), then render `<workspace>/inbox/<ts>-<from>.md` with a header (`from`, `verified`, `trusted`, `verdict`) or move to `<store>/quarantine/` with the report.
 
 - [ ] Tests: valid signed+encrypted mail from a known peer lands in `inbox/` as markdown; unknown sender accepted but marked untrusted and scanned strict; bad signature 403; stale timestamp 403; duplicate signature 409; malicious body quarantined and not rendered; 1 MiB cap gives 413. Then implement, pass, commit.
 
