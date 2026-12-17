@@ -113,3 +113,13 @@ export function normalize(input: string): Normalized {
 
   return { text: [decoded, ...hidden].join("\n"), notes };
 }
+
+/** The text a human would see: HTML comments and invisible characters removed. */
+export function stripHidden(input: string): string {
+  let out = "";
+  for (const ch of input.replace(COMMENT, "")) {
+    const c = ch.codePointAt(0)!;
+    if (!isTag(c) && !isZeroWidth(c) && !isBidi(c)) out += ch;
+  }
+  return out;
+}

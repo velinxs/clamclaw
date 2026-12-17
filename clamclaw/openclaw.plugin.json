@@ -1,0 +1,80 @@
+{
+  "id": "clamclaw",
+  "name": "clamclaw",
+  "description": "Prompt-injection scanning for tool results and a signed, encrypted agent mailbox (OpenFused-compatible). Built for NVIDIA OpenShell sandboxes.",
+  "categories": [
+    "security"
+  ],
+  "contracts": {
+    "agentToolResultMiddleware": [
+      "openclaw"
+    ],
+    "conversationAccess": [
+      "read"
+    ]
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "workspaceDir": {
+        "type": "string"
+      },
+      "postmaster": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "bind": {
+            "type": "string"
+          },
+          "storeDir": {
+            "type": "string"
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "publicKey",
+                "encryptionKey"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "publicKey": {
+                  "type": "string"
+                },
+                "encryptionKey": {
+                  "type": "string"
+                },
+                "endpoint": {
+                  "type": "string"
+                },
+                "trusted": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
