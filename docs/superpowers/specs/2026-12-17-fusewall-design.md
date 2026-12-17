@@ -32,16 +32,19 @@ Two zones, one install. No extra containers beyond the sandbox OpenShell already
 2. **Agent sandbox (OpenShell, untrusted).** OpenClaw agent tools run here via the `@openclaw/openshell-sandbox` backend. No keys. Egress only to the Postmaster at `host.openshell.internal:<port>`, only `GET` and `POST` on mailbox paths, plus whatever the demo task needs. Scanner middleware on all inspected traffic, including the Postmaster host. Same pattern as NVIDIA's content-guard example policy (`reference/nvidia-openshell/example-content-guard/policy.yaml`).
 
 Mail flow:
-- Inbound: a peer `POST /inbox` to the Postmaster. Locally that is a plain port; for internet peers, an optional named Cloudflare tunnel (`cloudflared`) to that port, so no open inbound ports. The Postmaster verifies the signature, rejects replays, decrypts, scans, and files into `inbox/` or `quarantine/`. OpenShell does not see this leg; the Postmaster's own scan covers it.
+- Inbound: a peer `POST /inbox` to the Postmaster on port 8443 by default (a Cloudflare-proxied HTTPS port), configurable. Locally that is a plain port; for internet peers, an optional named Cloudflare tunnel (`cloudflared`) to that port, so no open inbound ports. The Postmaster verifies the signature, rejects replays, decrypts, scans, and files into `inbox/` or `quarantine/`. OpenShell does not see this leg; the Postmaster's own scan covers it.
 - Agent read: the plugin starts an agent turn when clean mail arrives. Agent tools fetch mail with `GET` from the Postmaster through the OpenShell proxy, so the scanner middleware inspects the plaintext a second time on the way into the sandbox.
 - Outbound: the agent `POST /outbox` (plaintext reply) to the Postmaster through the proxy; the Postmaster signs, encrypts, and delivers over HTTPS.
 
-## Scanner
+## Scanner (the focus)
+
+Priority order for build time: the scanner engine and file-level `fusewall-scan` first, then the middleware front end, then the Postmaster. Keep it simple: rules plus a small classifier, no LLM judge.
+
 
 Rust crate with:
 - Normalization: Unicode NFKC, strip zero-width and bidi control characters, decode HTML entities, surface HTML comments and hidden markdown, decode embedded base64 blocks for inspection.
 - Rules database: plain text file of rules (id, severity, regex or literal), user-editable, like ClamAV signatures.
-- Optional classifier stage (stretch): small prompt-injection classifier via ONNX on CPU. Model and license chosen after checking current options.
+- Classifier stage: small prompt-injection classifier (neural net) via ONNX on CPU. Model and license chosen after checking current options.
 - Verdict: `clean`, `suspicious`, `malicious`, with matched rule ids and byte spans.
 - Custom filters: any executable in the Postmaster's filter directory receives the message on stdin and prints `keep`, `archive`, or `destroy`.
 
