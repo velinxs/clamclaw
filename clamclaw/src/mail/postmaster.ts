@@ -44,7 +44,8 @@ const count = (dir: string, ext: string) => {
 function render(m: SignedMessage, text: string, peer: Peer | undefined, report: Report): string {
   return [
     "---",
-    `from: ${safe(m.from)}`,
+    `from: ${safe(peer?.name ?? m.from)}`,
+    `sender_id: ${safe(m.from)}`,
     `known_peer: ${peer !== undefined}`,
     `trusted: ${peer?.trusted === true}`,
     "verified: true",
@@ -124,7 +125,7 @@ export async function startPostmaster(opts: PostmasterOptions) {
     // Identity is the signing key, not the claimed name.
     const peer = opts.peers.find((p) => p.publicKey === m.publicKey.trim());
     const report = await opts.engine.scanText(text, { strict: peer?.trusted !== true });
-    const base = `${stamp()}_from-${safe(m.from)}-${fingerprint(m.publicKey)}_to-${safe(opts.name)}`;
+    const base = `${stamp()}_from-${safe(peer?.name ?? m.from)}-${fingerprint(m.publicKey)}_to-${safe(opts.name)}`;
     writeFileSync(join(dirs.raw, `${base}.json`), JSON.stringify(m));
 
     if (report.verdict === "clean") {
