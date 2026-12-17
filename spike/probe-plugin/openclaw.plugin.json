@@ -1,0 +1,9 @@
+{
+  "id": "fusewall-probe",
+  "name": "Fusewall spike probe",
+  "description": "Spike: proves a plugin can rewrite read results before the model sees them.",
+  "categories": ["other"],
+  "contracts": { "agentToolResultMiddleware": ["openclaw"] },
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false }
+}

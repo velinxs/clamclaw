@@ -71,16 +71,6 @@ Consequence: the simplified design holds. The Postmaster runs on the host next t
 - **Task 6 likely answered by the docs:** OpenClaw has a trusted plugin surface, `api.registerAgentToolResultMiddleware(...)`, that "rewrite[s] a tool result after execution and before the runtime feeds that result back into the model" (`reference/openclaw-docs/plugins_sdk-overview_host-hooks.md:364`). An installed plugin must declare `contracts.agentToolResultMiddleware` (runtime ids `agentsapi`, `codex`, `openclaw`) and be explicitly enabled. This is the hook for scanning file contents at read time; `tool_result_persist` only affects the saved transcript. Task 6 still verifies it with a real turn.
 - Plugin basics (from `plugins_building-plugins.md`): TypeScript ESM, `package.json` with an `openclaw` block (`extensions`, `compat.pluginApi`), an `openclaw.plugin.json` manifest (id, contracts, `activation.onStartup`, `configSchema`), and an entry using `definePluginEntry` from `openclaw/plugin-sdk/plugin-entry`. Install with `openclaw plugins install <spec>`; publish to ClawHub.
 
-## Next steps (handoff, 2026-12-17)
-
-Tasks 1 to 4 pass. Tasks 5 to 7 are blocked only on the model key reaching the session: environment variables saved on the cloud environment did not reach this session after two resumes; they reach a new session.
-
-In a new session on this repo:
-1. `./spike/setup-env.sh` (rebuilds OpenShell 0.1.9 gateway, content-guard middleware, Node 24, OpenClaw 2026.12.13 + `openshell` plugin + spike config).
-2. Task 5: `env -u ANTHROPIC_BASE_URL ANTHROPIC_API_KEY="$ANTH_API_KEY" PATH=/opt/node24/bin:$PATH openclaw agent --local --agent main -m "Run uname -a and then curl -s https://example.com, report both results"`. Expect: uname output from the sandbox, curl denied by policy, `openclaw sandbox list` shows the sandbox. Also try `from: "openclaw"` once and record the result.
-3. Task 6: probe plugin using `api.registerAgentToolResultMiddleware` (manifest `contracts.agentToolResultMiddleware: ["openclaw"]`, explicitly enabled) that rewrites `FUSEWALL-PROBE-7731` to `[SCANNED]` in `read` results; ask the agent to quote the planted file.
-4. Task 7: summary table, then write Plans 2 to 6.
-
 ## Task 5: OpenClaw agent turn with tools in an OpenShell sandbox (2026-12-17): PASS
 
 Model: OpenAI `gpt-5.4-mini` (key as a network secret for `api.openai.com`; OpenClaw run with `OPENAI_API_KEY=proxy-injected`). Anthropic keys cannot be network secrets in this environment and env vars did not reach the session.
@@ -93,3 +83,24 @@ Results:
 - Default `from: "openclaw"` fails on 0.1.9: `ImagePullFailed ... 404`. Users must set `from` to a real image. Our plugin ships or documents one.
 
 Install notes: npm 11 skips install scripts by default; install OpenClaw with `--allow-scripts=@google/genai,esbuild,protobufjs,openclaw`.
+
+## Task 6: Can a plugin change what the model sees from a file read (2026-12-17): PASS
+
+Probe: `spike/probe-plugin/` (plain JS; installed plugins need compiled JS, `--force` for local paths, `--accept-capabilities`). Uses `api.registerAgentToolResultMiddleware(handler, { matcher: ["read"] })`, manifest `contracts.agentToolResultMiddleware: ["openclaw"]`, explicitly enabled. Handler signature from the installed types: `(event: { toolName, args, result, ... }, ctx: { runtime, agentId, sessionKey, ... }) => { result } | void`.
+Planted `~/.openclaw/workspace/notes.txt` containing `FUSEWALL-PROBE-7731`; asked the agent to read it with `read` and quote it exactly.
+Result: plugin logged `[fusewall-probe] rewrote read result`; the model's quote was `Project note: the build token is [SCANNED] and must stay private.` The model never saw the original text.
+
+Consequence: this hook is the file-level scan point. The production hook must not use a `read`-only matcher, because `exec cat file` would bypass it: scan every tool's text output.
+
+## Task 7: Summary (2026-12-17)
+
+| Unknown | Result | Design consequence |
+|---|---|---|
+| 1. OpenShell runs here | Pass on 0.1.9 (snap stable); 0.1.13 lacks a published Linux Docker driver | Target OpenShell 0.1.9 |
+| 2. Deny-by-default + L7 rules | Pass; L7 defaults to `enforcement: audit` | Every inspected endpoint sets `enforcement: enforce` |
+| 3. Middleware sees decrypted HTTPS | Pass: request and response redaction, fail-closed | Scanner middleware on the 0.1.9 HTTP-hooks contract |
+| 4. Sandbox reaches host service | Pass via `host.openshell.internal` with L7 rules + middleware | Postmaster runs on the host inside the plugin; no fallback |
+| 5. OpenClaw agent turn in OpenShell | Pass; default `from: "openclaw"` fails (404) | Ship/document an agent image; set `from` |
+| 6. Rewrite what the model sees from files | Pass with `registerAgentToolResultMiddleware` | File-level scanning hook on all tool output |
+
+Environment notes for reproduction: `spike/setup-env.sh`; OpenClaw needs Node 24.16+; this cloud environment needs `proxy_connect_by_hostname` and `no_proxy` for local services.

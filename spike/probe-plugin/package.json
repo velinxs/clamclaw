@@ -1,0 +1,12 @@
+{
+  "name": "@fusewall/spike-probe",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "peerDependencies": { "openclaw": ">=2026.12.13" },
+  "openclaw": {
+    "extensions": ["./index.js"],
+    "compat": { "pluginApi": ">=2026.12.13", "minGatewayVersion": "2026.12.13" },
+    "build": { "openclawVersion": "2026.12.13", "pluginSdkVersion": "2026.12.13" }
+  }
+}
