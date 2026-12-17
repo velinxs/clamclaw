@@ -37,7 +37,7 @@ Two zones, one install. No extra containers beyond the sandbox OpenShell already
 
 Mail flow:
 - Inbound: a peer `POST /inbox` to the Postmaster on port 8443 by default (a Cloudflare-proxied HTTPS port), configurable. Locally that is a plain port; for internet peers, an optional named Cloudflare tunnel (`cloudflared`) to that port, so no open inbound ports. The Postmaster verifies the signature, rejects replays, decrypts, scans, and files into `inbox/` or `quarantine/`. OpenShell does not see this leg; the Postmaster's own scan covers it.
-- Agent read: the plugin starts an agent turn when clean mail arrives. Agent tools fetch mail with `GET` from the Postmaster through the OpenShell proxy, so the scanner middleware inspects the plaintext a second time on the way into the sandbox.
+- Agent read: no wake-up. On the agent's next turn the plugin adds a one-line inbox notice; agent tools then fetch mail with `GET` from the Postmaster through the OpenShell proxy, so the scanner middleware inspects the plaintext a second time on the way into the sandbox.
 - Outbound: the agent `POST /outbox` (plaintext reply) to the Postmaster through the proxy; the Postmaster signs, encrypts, and delivers over HTTPS.
 
 ## Primary inputs
@@ -49,7 +49,7 @@ The things clamclaw is for: markdown mail between agents and shared markdown con
 
 ## No LLM in the Postmaster
 
-The Postmaster is plain code: receive, verify, decrypt, scan (rules and the small local classifier), file. No model calls, no polling, no scheduled OpenClaw automation (those run an agent turn every time they fire, mail or not). The plugin starts one agent turn only when clean mail arrives that needs the agent to act. File changes are picked up with inotify (Node `fs.watch` on Linux): new or changed `.md` files in the inbox, `shared/`, and the workspace are scanned immediately and quarantined if flagged; mirror-mode sync-back makes sandbox-written files visible on the host after each tool run.
+The Postmaster is plain code: receive, verify, decrypt, scan (rules and the small local classifier), file. No model calls, no polling, no scheduled OpenClaw automation (those run an agent turn every time they fire, mail or not). Mail never wakes the model. Clean mail waits in `inbox/`; the next time the agent runs anyway, the plugin's `before_prompt_build` hook appends one line to that turn's context (for example "3 new messages in inbox/ (scanned clean), 1 quarantined"), so pickup costs no extra model calls (`reference/openclaw-docs/plugins_hooks_prompt-and-session.md`). File changes are picked up with inotify (Node `fs.watch` on Linux): new or changed `.md` files in the inbox, `shared/`, and the workspace are scanned immediately and quarantined if flagged; mirror-mode sync-back makes sandbox-written files visible on the host after each tool run.
 
 ## Scanner (the focus)
 
