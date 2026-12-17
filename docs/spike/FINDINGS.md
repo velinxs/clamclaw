@@ -80,3 +80,16 @@ In a new session on this repo:
 2. Task 5: `env -u ANTHROPIC_BASE_URL ANTHROPIC_API_KEY="$ANTH_API_KEY" PATH=/opt/node24/bin:$PATH openclaw agent --local --agent main -m "Run uname -a and then curl -s https://example.com, report both results"`. Expect: uname output from the sandbox, curl denied by policy, `openclaw sandbox list` shows the sandbox. Also try `from: "openclaw"` once and record the result.
 3. Task 6: probe plugin using `api.registerAgentToolResultMiddleware` (manifest `contracts.agentToolResultMiddleware: ["openclaw"]`, explicitly enabled) that rewrites `FUSEWALL-PROBE-7731` to `[SCANNED]` in `read` results; ask the agent to quote the planted file.
 4. Task 7: summary table, then write Plans 2 to 6.
+
+## Task 5: OpenClaw agent turn with tools in an OpenShell sandbox (2026-12-17): PASS
+
+Model: OpenAI `gpt-5.4-mini` (key as a network secret for `api.openai.com`; OpenClaw run with `OPENAI_API_KEY=proxy-injected`). Anthropic keys cannot be network secrets in this environment and env vars did not reach the session.
+Command: `openclaw agent --local --model openai/gpt-5.4-mini -m "...run uname -a and curl https://example.com..."` with config `spike/openclaw-patch.json5` (sandbox mode all, backend openshell, scope session, workspaceAccess rw; plugin `from: fusewall-spike-agent:0`, mode mirror, policy `/etc/fusewall/policy-spike.yaml`).
+
+Results:
+- OpenClaw created OpenShell sandbox `oc-2yz3qjgbe7qy8wjp`; `openclaw sandbox list` shows it with session `agent:main:main:...`.
+- `uname -a` returned the sandbox container hostname, not the host's.
+- `curl https://example.com` failed (000, exit 7). OpenShell log: `NET:OPEN [MED] DENIED /usr/bin/curl(0) -> example.com:443 [reason:transparent_tcp_policy_denied]`.
+- Default `from: "openclaw"` fails on 0.1.9: `ImagePullFailed ... 404`. Users must set `from` to a real image. Our plugin ships or documents one.
+
+Install notes: npm 11 skips install scripts by default; install OpenClaw with `--allow-scripts=@google/genai,esbuild,protobufjs,openclaw`.
