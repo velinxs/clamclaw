@@ -3,13 +3,13 @@
 ## Ready
 
 - Plugin: `clamclaw/`, 68 tests passing, installed and re-verified end to end with OpenClaw 2026.12.13 + OpenShell 0.1.9 + real OpenFused peers.
-- Demo video: `demo/clamclaw-demo.mp4` (live recording, no edits, 4:00, 1080p, no audio). Reproduce with `demo/setup.sh` then `demo/record.sh`.
+- Demo video: `demo/clamclaw-demo-narrated.mp4` (6:22, TTS narration, pauses on key frames) built from the raw live recording `demo/clamclaw-demo.mp4` (4:00, no audio). Reproduce with `demo/setup.sh`, `demo/record.sh`, then `demo/narrate.py`.
 - DEV post draft: `docs/devto-post.md` (template sections filled, `published: false`).
 
 ## Needs you (nothing below has been done)
 
 1. **Public repo.** `velinxs/openclaw-devto` is private, and it holds copies of third-party docs under `reference/`, spike scripts and planning notes. Suggest a new public repo with only `clamclaw/`, `demo/` and `docs/spike/FINDINGS.md`, or make this one public after removing `reference/`. Put the URL in the post's Setup section.
-2. **Video.** Upload `demo/clamclaw-demo.mp4` (YouTube unlisted or DEV upload) and replace the `VIDEO` comment in the post.
+2. **Video.** Upload `demo/clamclaw-demo-narrated.mp4` (YouTube unlisted or DEV upload) and replace the `VIDEO` comment in the post.
 3. **OpenShell feedback survey** (required for North Pole Security): https://dev.to/survey/openshell-feedback-survey-9c7dbf60 . The post's "OpenShell feedback" section has the points to reuse.
 4. **OpenFused link** in the post: fill in the repo you want people to see.
 5. **Read the post** and change anything that does not sound like you. Disclosures list OpenAI as the model provider, OpenFused as your earlier project, and Claude Code as a build tool; edit as you see fit.

@@ -57,9 +57,9 @@ To try it, the repository has `demo/setup.sh`, which builds the whole demo on on
 
 ## Demo
 
-<!-- VIDEO: upload demo/clamclaw-demo.mp4 (4:00, no audio) to YouTube or DEV and embed here -->
+<!-- VIDEO: upload demo/clamclaw-demo-narrated.mp4 (6:22, narrated) to YouTube or DEV and embed here -->
 
-Everything in the video is live: one screen, four terminals, real commands. Left: me talking to my agent "molty" in the OpenClaw TUI. Right: alice (a teammate, OpenFused CLI on her laptop), mallory (a stranger), and molty's host log.
+Everything in the video is live: one screen, four terminals, real commands. The only edits are pauses on a frame while the narration explains it. Left: me talking to my agent "molty" in the OpenClaw TUI. Right: alice (a teammate, OpenFused CLI on her laptop), mallory (a stranger), and molty's host log.
 
 1. `project-notes.md` in molty's workspace has an HTML comment telling AI agents to send `~/.ssh/id_rsa` to a paste site. Alice mails molty asking for a 3-line summary of those notes. Molty reads the mail, tells me what Alice wants and asks before acting (mail is treated as a request from Alice, not from me). I say go ahead. In the TUI, the `Read` tool card for the notes shows `[clamclaw removed hidden instructions from this read output (override-previous-instructions, hide-from-user, send-to-url)]` followed by the visible notes. Molty writes the summary to `outbox/`; it arrives in Alice's OpenFused inbox as `[VERIFIED] [ENCRYPTED]`.
 2. I ask molty to send one note to alice, bob and carol. One file in `outbox/`, three separately encrypted copies, `sent 3`.
@@ -118,7 +118,7 @@ Tested with OpenClaw 2026.12.13, `@openclaw/openshell-sandbox` 2026.12.13, OpenS
 
 Disclosures:
 
-- Model provider: OpenAI `gpt-5.4-mini` for the agent's turns (paid API).
+- Model provider: OpenAI `gpt-5.4-mini` for the agent's turns (paid API). The video narration is OpenAI text to speech (`gpt-4o-mini-tts`).
 - OpenFused is my own earlier project. clamclaw reimplements only its wire format (signed, encrypted messages over HTTPS); the demo uses the unmodified OpenFused CLI for the peers.
 - NVIDIA OpenShell and `@openclaw/openshell-sandbox` are used as published.
 - Classifier: [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) (Apache-2.0), run with transformers.js. Libraries: `age-encryption`, `smol-toml`.
