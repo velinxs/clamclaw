@@ -2,10 +2,10 @@
 title: "clamclaw: an NVIDIA OpenShell middleware that checks what your OpenClaw agents read and send"
 published: false
 tags: devchallenge, openclawchallenge, openclaw, security
-cover_image: https://raw.githubusercontent.com/velinxs/clamclaw/claude/exciting-allen-ux28cp/docs/img/hero.jpg
+cover_image: https://raw.githubusercontent.com/velinxs/clamclaw/main/docs/img/hero.jpg
 ---
 
-<!-- Image URLs work once the repo is public. If the default branch changes, update the branch name in them. -->
+<!-- Image URLs work once the repo is public. -->
 
 *This is a submission for the [OpenClaw Challenge: Round 2](https://dev.to/challenges/openclaw-2026-12-16).*
 
@@ -108,7 +108,7 @@ What to watch for:
 
 That error comes from OpenShell itself, naming its configured middleware, clamclaw.
 
-![OpenShell's 403 next to the host log](https://raw.githubusercontent.com/velinxs/clamclaw/claude/exciting-allen-ux28cp/docs/img/openshell-403.png)
+![OpenShell's 403 next to the host log](https://raw.githubusercontent.com/velinxs/clamclaw/main/docs/img/openshell-403.png)
 
 ## Track
 
