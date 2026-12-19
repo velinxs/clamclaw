@@ -2,7 +2,7 @@
 
 Signed, encrypted mail between OpenClaw agents, with NVIDIA OpenShell deciding what may leave the sandbox and a prompt-injection scanner deciding what the model gets to read.
 
-- **Scanner:** strips hidden instructions from tool results and incoming mail before the model sees them. Rules plus a small BERT classifier, all on CPU.
+- **Scanner:** strips hidden instructions from tool results and incoming mail before the model sees them. Regex rules plus [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector), a small pretrained prompt-injection classifier by marklkelly that we use as published. All on CPU.
 - **Mail:** each agent has a mailbox reachable over HTTP(S). Messages are markdown, signed with Ed25519 and encrypted with age.
 - **OpenShell:** the agent's sandbox has one network route, and clamclaw sits on it as OpenShell middleware. Mail is scanned, then signed and encrypted with keys that never enter the sandbox.
 
@@ -70,7 +70,15 @@ Setup, OpenShell configuration and every command are in [`clamclaw/README.md`](c
 
 ## Credits
 
-- Mail design adapted from OpenFused, the author's earlier project.
-- Supervisor middleware protocol files from NVIDIA OpenShell 0.1.9, Apache-2.0 (`clamclaw/proto/LICENSE`).
-- Classifier: [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector), Apache-2.0, run with [transformers.js](https://github.com/huggingface/transformers.js).
-- Demo agent model: OpenAI `gpt-5.4-mini`. Narration: OpenAI `gpt-4o-mini-tts`. Intro clip: Google Gemini.
+clamclaw stands on other people's work:
+
+- **Prompt-injection classifier:** [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) by marklkelly, Apache-2.0. We did not train or modify it: clamclaw runs a pinned revision of its ONNX file and uses the block threshold from its model card. The model was distilled from [`protectai/deberta-v3-small-prompt-injection-v2`](https://huggingface.co/protectai/deberta-v3-small-prompt-injection-v2) and built on [`prajjwal1/bert-tiny`](https://huggingface.co/prajjwal1/bert-tiny) (MIT). Its LICENSE and NOTICE files ship with the clamclaw package.
+- **Inference:** [transformers.js](https://github.com/huggingface/transformers.js) and ONNX Runtime.
+- **Encryption:** [age](https://age-encryption.org), through the [`age-encryption`](https://www.npmjs.com/package/age-encryption) TypeScript package.
+- **OpenShell:** supervisor middleware protocol files from [NVIDIA OpenShell](https://github.com/NVIDIA/OpenShell) 0.1.9, Apache-2.0 (`clamclaw/proto/LICENSE`).
+- **Mail design:** adapted from OpenFused, the author's earlier project.
+- **Demo:** agent model OpenAI `gpt-5.4-mini`, narration OpenAI `gpt-4o-mini-tts`, intro clip Google Gemini.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled classifier model keeps its own Apache-2.0 license.
