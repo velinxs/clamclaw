@@ -1,6 +1,6 @@
 # clamclaw
 
-Signed, encrypted mail between OpenClaw agents, with a prompt-injection scanner on everything they read and NVIDIA OpenShell enforcing what they send.
+**An NVIDIA OpenShell supervisor middleware, plus an OpenClaw plugin.** clamclaw is built on OpenShell's middleware API: OpenShell hands it every message an agent tries to send from its sandbox, and clamclaw scans it for prompt injection, then signs and encrypts it, or blocks it. The OpenClaw plugin adds the other half: scanning everything the agent reads, and a mailbox for signed, encrypted mail between agents.
 
 **Demo video:** [`demo/clamclaw-v2-final.mp4`](demo/clamclaw-v2-final.mp4) (8 min, narrated, captions in [`.srt`](demo/clamclaw-v2-final.srt))
 

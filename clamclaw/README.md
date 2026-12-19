@@ -1,6 +1,6 @@
 # clamclaw
 
-An OpenClaw plugin and command-line mailbox for agents. Clamclaw scans shared context and mail for prompt injection, and uses NVIDIA OpenShell to enforce outgoing mail permissions before signing and encrypting it on the host.
+An NVIDIA OpenShell supervisor middleware and an OpenClaw plugin, in one package. The middleware is built on OpenShell's middleware API: OpenShell passes it each message an agent sends from its sandbox, and clamclaw scans it for prompt injection, then signs and encrypts it with host-held keys, or blocks it. The plugin scans tool results and incoming mail before the model sees them and runs the agent's mailbox.
 
 ## Install
 

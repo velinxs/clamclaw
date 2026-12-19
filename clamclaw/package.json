@@ -1,7 +1,7 @@
 {
   "name": "clamclaw",
   "version": "0.1.0",
-  "description": "Prompt-injection scanner and safe agent mailbox for OpenClaw, built for NVIDIA OpenShell",
+  "description": "NVIDIA OpenShell supervisor middleware and OpenClaw plugin: prompt-injection scanning and signed, encrypted agent mail",
   "type": "module",
   "license": "MIT",
   "engines": {

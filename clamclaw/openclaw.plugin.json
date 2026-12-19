@@ -1,7 +1,7 @@
 {
   "id": "clamclaw",
   "name": "clamclaw",
-  "description": "Prompt-injection scanning for tool results and a signed, encrypted agent mailbox. Built for NVIDIA OpenShell sandboxes.",
+  "description": "Prompt-injection scanning for tool results and a signed, encrypted agent mailbox. Pairs with the clamclaw NVIDIA OpenShell supervisor middleware.",
   "categories": [
     "security"
   ],

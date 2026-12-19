@@ -6,7 +6,8 @@ Judges read for: meaningful use of OpenShell, creative security, practical usefu
 
 ## Title
 
-- Working title: "clamclaw: encrypted agent mail with a prompt-injection checkpoint, enforced by NVIDIA OpenShell"
+- Working title: "clamclaw: an NVIDIA OpenShell middleware that checks every message your agents send"
+- First sentence of the post says it plainly: clamclaw is an NVIDIA OpenShell supervisor middleware (built on OpenShell's middleware API) plus an OpenClaw plugin.
 - Tags (max 4): `devchallenge`, `openclawchallenge`, `openclaw`, `security`
 - Cover image: a still from the Gemini outro (logo, shields) or the features reel
 
