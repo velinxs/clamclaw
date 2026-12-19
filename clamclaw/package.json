@@ -1,9 +1,23 @@
 {
-  "name": "clamclaw",
+  "name": "@velinxs/clamclaw",
   "version": "0.1.0",
   "description": "NVIDIA OpenShell supervisor middleware and OpenClaw plugin: prompt-injection scanning and signed, encrypted agent mail",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/velinxs/clamclaw.git",
+    "directory": "clamclaw"
+  },
+  "homepage": "https://github.com/velinxs/clamclaw#readme",
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "openshell",
+    "prompt-injection",
+    "security",
+    "agent-mail"
+  ],
   "engines": {
     "node": ">=24.16.0"
   },
@@ -20,7 +34,8 @@
     "proto",
     "openshell",
     "LICENSE",
-    ".env.example"
+    ".env.example",
+    "assets"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.json",

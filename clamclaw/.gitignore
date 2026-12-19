@@ -1,3 +1,4 @@
 node_modules/
 dist/
 models/bert-tiny-injection-detector/
+reports/
