@@ -21,6 +21,7 @@ Judges read for: meaningful use of OpenShell, creative security, practical usefu
 ## How it works
 
 - The diagram from the README (sandbox, OpenShell proxy, clamclaw middleware, queue, receiver).
+- Make it clear early (What it does, too) that clamclaw scans the result of every tool call, not only mail: files read, command output, fetched pages.
 - Where OpenClaw fits: the agent, its tools and its turns run in OpenClaw; the plugin scans tool results (all three runtimes), adds the mailbox to the agent's context, and runs the receiving mail server inside the gateway.
 - Where OpenShell fits: the agent's tools run in an OpenShell sandbox through NVIDIA's plugin; the policy allows one route; clamclaw is an OpenShell supervisor middleware on that route.
 - Keys: on the host, never in the sandbox. The host signs for the agent after the scan, like a mail server signing outgoing mail.

@@ -1,6 +1,6 @@
 # clamclaw
 
-**An NVIDIA OpenShell supervisor middleware, plus an OpenClaw plugin.** clamclaw is built on OpenShell's middleware API: OpenShell hands it every message an agent tries to send from its sandbox, and clamclaw scans it for prompt injection, then signs and encrypts it, or blocks it. The OpenClaw plugin adds the other half: scanning everything the agent reads, and a mailbox for signed, encrypted mail between agents.
+**An NVIDIA OpenShell supervisor middleware, plus an OpenClaw plugin.** clamclaw is built on OpenShell's middleware API: OpenShell hands it every message an agent tries to send from its sandbox, and clamclaw scans it for prompt injection, then signs and encrypts it, or blocks it. The OpenClaw plugin adds the other half: it scans the result of every tool call (files the agent reads, command output, fetched pages) and all incoming mail before the model sees it, and gives each agent a mailbox for signed, encrypted mail.
 
 **Demo video:** [`demo/clamclaw-v2-final.mp4`](demo/clamclaw-v2-final.mp4) (8 min, narrated, captions in [`.srt`](demo/clamclaw-v2-final.srt))
 
@@ -14,7 +14,7 @@
 
 clamclaw gives each OpenClaw agent a mailbox and puts a checkpoint on both sides of it:
 
-- **Inbound:** mail and tool results are scanned before the model sees them. Hidden instructions are removed, and injected mail is quarantined.
+- **Inbound:** the result of every tool call and every incoming message is scanned before the model sees it. Hidden instructions are removed, poisoned tool output is blocked, and injected mail is quarantined.
 - **Outbound:** the agent's sandbox has exactly one way out, and clamclaw sits on it as NVIDIA OpenShell middleware. Mail is scanned, then signed and encrypted with keys that never enter the sandbox.
 - **Everything else is denied** by OpenShell's policy, even if the scanner misses something.
 
@@ -22,7 +22,8 @@ clamclaw gives each OpenClaw agent a mailbox and puts a checkpoint on both sides
 
 | Feature | Why it matters |
 | --- | --- |
-| Prompt-injection scanner (rules + small BERT classifier, CPU only) | Catches hidden instructions in files, tool output and mail before the model acts on them |
+| Scans every tool result: files read, command output, fetched pages | A poisoned file or web page can't steer the agent, on all three OpenClaw runtimes (OpenClaw, Codex, Agents API) |
+| Prompt-injection scanner (rules + small BERT classifier, CPU only) | Catches hidden instructions in tool output and mail before the model acts on them; also a clamscan-style CLI for files and folders |
 | OpenShell supervisor middleware | Outgoing mail is checked inside OpenShell's own request path, and fails closed |
 | Ed25519 signatures, age encryption | Every message proves who sent it, and only the recipient can read it |
 | Keys stay on the host | A hijacked agent can't steal its identity or sign mail anywhere else |
