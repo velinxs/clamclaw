@@ -9,8 +9,8 @@ clamclaw is one package with two parts: the OpenClaw plugin, and the `clamclaw` 
 From a packed or published package:
 
 ```bash
-openclaw plugins install npm-pack:./clamclaw-0.1.0.tgz --accept-capabilities   # the plugin
-npm install -g ./clamclaw-0.1.0.tgz   # the clamclaw command
+openclaw plugins install npm-pack:./velinxs-clamclaw-0.1.0.tgz --accept-capabilities   # the plugin
+npm install -g ./velinxs-clamclaw-0.1.0.tgz   # the clamclaw command
 ```
 
 From a source checkout:
