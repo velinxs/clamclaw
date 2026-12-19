@@ -75,7 +75,7 @@ function quarantine(file: string, dir: string, n: number, report: unknown): stri
 }
 
 function line(path: string, r: Report): string {
-  const ids = r.hits.map((h) => h.rule_id);
+  const ids = [...new Set(r.hits.map((h) => h.rule_id))];
   const score = r.score === null ? "" : ` score=${r.score.toFixed(3)}`;
   return `${path}: ${r.verdict.toUpperCase()}${ids.length ? ` [${ids.join(",")}]` : ""}${score}`;
 }

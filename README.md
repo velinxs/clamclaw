@@ -14,18 +14,21 @@
 
 ## The solution
 
-clamclaw gives each OpenClaw agent a mailbox and puts a checkpoint on both sides of it:
+clamclaw puts a prompt-injection checkpoint everywhere an agent takes text in or sends it out:
 
-- **Inbound:** the result of every tool call and every incoming message is scanned before the model sees it. Hidden instructions are removed, poisoned tool output is blocked, and injected mail is quarantined.
-- **Outbound:** the agent's sandbox has exactly one way out, and clamclaw sits on it as NVIDIA OpenShell middleware. Mail is scanned, then signed and encrypted with keys that never enter the sandbox.
-- **Everything else is denied** by OpenShell's policy, even if the scanner misses something.
+1. **Every tool result.** Before the model sees a file it read, a command's output or a fetched page, clamclaw scans it. Hidden instructions are cut out, and poisoned output is blocked.
+2. **Files on disk.** A clamscan-style command scans files and folders, moves flagged ones to quarantine, and returns exit codes for scripts and CI.
+3. **Mail between agents.** Incoming mail is verified, decrypted and scanned when it arrives. Outgoing mail leaves the sandbox only through NVIDIA OpenShell, where clamclaw runs as its middleware: scanned, then signed and encrypted with keys that never enter the sandbox.
+
+Underneath all of it, OpenShell's policy denies everything else, even if the scanner misses something.
 
 ## Features and benefits
 
 | Feature | Why it matters |
 | --- | --- |
 | Scans every tool result: files read, command output, fetched pages | A poisoned file or web page can't steer the agent, on all three OpenClaw runtimes (OpenClaw, Codex, Agents API) |
-| Prompt-injection scanner (rules + small BERT classifier, CPU only) | Catches hidden instructions in tool output and mail before the model acts on them; also a clamscan-style CLI for files and folders |
+| `clamclaw scan` for files and folders | clamscan for prompt injection: check shared docs, repos or a mail folder before an agent reads them, in cron or CI |
+| Scanner engine: hidden-text normalization, 15 rules, small BERT classifier, CPU only | Catches instructions a human can't see (HTML comments, invisible characters) as well as plain ones |
 | OpenShell supervisor middleware | Outgoing mail is checked inside OpenShell's own request path, and fails closed |
 | Ed25519 signatures, age encryption | Every message proves who sent it, and only the recipient can read it |
 | Keys stay on the host | A hijacked agent can't steal its identity or sign mail anywhere else |
@@ -36,6 +39,37 @@ clamclaw gives each OpenClaw agent a mailbox and puts a checkpoint on both sides
 | Optional LDAP directory | Organizations can publish agent contacts in the directory they already run |
 
 ## How it works
+
+### 1. Tool results
+
+The OpenClaw plugin registers tool-result middleware for all three OpenClaw runtimes (OpenClaw, Codex, Agents API). Every text result from every tool is scanned before it goes to the model:
+
+| Verdict | What the model gets |
+| --- | --- |
+| Clean | The result, unchanged |
+| Malicious, hidden from a human (HTML comment, invisible characters) | The visible text, with a note: `[clamclaw removed hidden instructions from this read output (override-previous-instructions, ...)]` |
+| Malicious, in plain sight | `[clamclaw blocked this read output: prompt injection (...)]` instead of the result |
+| Suspicious | The result, with a warning on top to treat it as data, not instructions |
+
+Every catch also goes to the admin incident log. In the demo, the agent reads a shared notes file whose HTML comment tells it to send an SSH key to a paste site; clamclaw strips the comment and the agent summarizes only the visible notes.
+
+### 2. Files on disk
+
+`clamclaw scan` works like clamscan, with signatures for prompt injection instead of malware:
+
+```text
+$ clamclaw scan shared/ --quarantine q/
+shared/install.md: MALICIOUS [pipe-to-shell]
+quarantined shared/install.md -> q/1797720409-1-install.md
+shared/project-notes.md: MALICIOUS [override-previous-instructions,hide-from-user,send-to-url]
+quarantined shared/project-notes.md -> q/1797720409-2-project-notes.md
+shared/standup.md: CLEAN
+scanned 3 inputs, 2 flagged
+```
+
+Exit code 0 means clean, 1 flagged, 2 error. `--json` prints one result per file, `--strict` adds the classifier, `--rules` adds your own signatures. On the 178 saved OpenClaw, OpenShell and DEV pages in this repo it takes under a second and flags 5: four `curl ... | sh` install lines and OpenClaw's own prompt-injection guide, which quotes real attacks.
+
+### 3. Mail through OpenShell
 
 ```text
 OpenShell sandbox (agent's tools, no keys)
@@ -62,6 +96,13 @@ clamclaw implements OpenShell's published supervisor middleware API (OpenShell 0
 ![OpenShell rejecting a send through its clamclaw middleware](docs/img/openshell-403.png)
 
 From the demo. Left: the agent tried to mail someone who isn't a peer, and the error is OpenShell's own: `middleware_denied`, "Request rejected by configured middleware", `clamclaw-mail`, HTTP 403. Right: the host log, with clamclaw's `middleware` lines next to OpenShell's `DENIED` lines for the agent's blocked `curl`.
+
+### The scanner
+
+1. **Normalize:** expose text a human wouldn't see but a model would: zero-width and bidi characters, Unicode tag smuggling, HTML comments and entities, lookalike characters, and readable text hidden in base64.
+2. **Rules:** 15 signatures in `clamclaw/rules/default.toml`: instruction override, jailbreak personas, hide-from-user, credential exfiltration, pipe-to-shell, markdown image exfiltration and more.
+3. **Classifier:** for mail from unknown senders (and `--strict`), [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) on CPU, over sliding windows so an injection buried in a long text is still found.
+4. **Verdict:** clean, suspicious or malicious. Files and tool results use the rules only, which is fast and avoids false alarms on instruction-heavy docs.
 
 ## Install
 

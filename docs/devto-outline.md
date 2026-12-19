@@ -1,6 +1,6 @@
 # DEV post outline
 
-Outline for the submission post. Section names follow the required template. The old draft in `devto-post.md` describes an earlier run; rewrite it from this outline.
+Outline for the submission post. The post itself is written in `devto-post.md`; this file is the checklist it was written from.
 
 Judges read for: meaningful use of OpenShell, creative security, practical usefulness (award); meaningful use of OpenClaw, practical usefulness, clarity of demo and write-up (everyone).
 
