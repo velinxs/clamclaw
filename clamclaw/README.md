@@ -172,7 +172,7 @@ Exit codes: `0` nothing found, `1` suspicious or malicious found, `2` error. Bin
 
 ## Demo
 
-See the [narrated Docker demo](../demo/clamclaw-v2.mp4), [run transcript](../demo/clamclaw-v2.md) and [audit](../docs/MAIL-AUDIT.md).
+See the [demo video](../demo/clamclaw-v2-final.mp4), [how it was recorded](../demo/v2/README.md) and the [mail audit](../docs/MAIL-AUDIT.md).
 
 ## Credits
 

@@ -5,7 +5,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 MAIN="${1:-$ROOT/demo/clamclaw-v2-narrated.mp4}"
-INTRO="${2:-$ROOT/gemini_generated_video.mp4}"
+INTRO="${2:-$ROOT/demo/gemini-intro.mp4}"
 OUT="${3:-$ROOT/demo/clamclaw-v2-final.mp4}"
 SRT="${MAIN%.mp4}.srt"
 [ -f "$SRT" ] || { echo "missing $SRT; run demo/v2/narrate.py first" >&2; exit 1; }
