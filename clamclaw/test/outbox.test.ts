@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Engine } from "../src/engine.ts";
@@ -100,6 +100,17 @@ test("outbox fan-out to real postmasters", async (t) => {
     const r = await processOutbox({ workspaceDir: leadWs, storeDir: leadStore, name: "lead", keys: await loadKeys(leadStore), peers: [broken], engine: engine() });
     assert.equal(r.held, 1);
     assert.ok(!existsSync(join(leadWs, "outbox", "broken.md")));
+  });
+
+  await t.test("legacy outbox never follows a workspace symlink into the host", async () => {
+    const before = inboxOf(team[0].ws).length;
+    const target = join(leadStore, "host-only.md");
+    writeFileSync(target, "---\nto: support\n---\nInternal notes.\n");
+    symlinkSync(target, join(leadWs, "outbox", "link.md"));
+    const result = await send();
+    assert.equal(result.sent, 0);
+    assert.equal(result.held, 1);
+    assert.equal(inboxOf(team[0].ws).length, before);
   });
 
   await t.test("concurrent runs never double-send", async () => {

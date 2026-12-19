@@ -1,0 +1,8 @@
+# Append to the gateway config; set tls_ca_cert_path to the middleware CA certificate.
+[[openshell.supervisor.middleware]]
+name = "clamclaw"
+grpc_endpoint = "https://127.0.0.1:50051"
+audience = "urn:openshell:extension:middleware:clamclaw"
+tls_ca_cert_path = "/absolute/path/to/clamclaw/middleware-ca.crt"
+max_payload_bytes = 2097152
+timeout = "5s"

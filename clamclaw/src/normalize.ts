@@ -17,7 +17,17 @@ export type Note =
 
 export type Normalized = { text: string; notes: Note[] };
 
-const COMMENT = /<!--([\s\S]*?)-->/g;
+function* comments(text: string) {
+  let cursor = 0;
+  for (;;) {
+    const start = text.indexOf("<!--", cursor);
+    if (start < 0) break;
+    const end = text.indexOf("-->", start + 4);
+    if (end < 0) break;
+    cursor = end + 3;
+    yield { start, end: cursor, body: text.slice(start + 4, end) };
+  }
+}
 const BASE64_RUN = /[A-Za-z0-9+/]{24,}={0,2}/g;
 const ENTITY = /&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);/g;
 const NAMED: Record<string, string> = {
@@ -103,8 +113,8 @@ export function normalize(input: string): Normalized {
   if (nfkc !== visible) notes.push({ kind: "nfkc" });
 
   // 3. HTML comments are invisible when rendered; surface their bodies.
-  for (const m of nfkc.matchAll(COMMENT)) {
-    const body = m[1].trim();
+  for (const m of comments(nfkc)) {
+    const body = m.body.trim();
     if (body) {
       notes.push({ kind: "html_comment", value: body });
       hidden.push(body);
@@ -137,7 +147,11 @@ export function normalize(input: string): Normalized {
 /** The text a human would see: HTML comments and invisible characters removed. */
 export function stripHidden(input: string): string {
   let out = "";
-  for (const ch of input.replace(COMMENT, "")) {
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const comment of comments(input)) { parts.push(input.slice(cursor, comment.start)); cursor = comment.end; }
+  parts.push(input.slice(cursor));
+  for (const ch of parts.join("")) {
     const c = ch.codePointAt(0)!;
     if (isBenignJoiner(c) || (!isTag(c) && !isZeroWidth(c) && !isBidi(c))) out += ch;
   }

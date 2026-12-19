@@ -1,0 +1,8 @@
+# Build from the clamclaw package root after npm run build.
+FROM node:24-bookworm-slim AS node
+FROM python:3.13-slim-bookworm
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends curl coreutils findutils libstdc++6 && rm -rf /var/lib/apt/lists/*
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY dist/sandbox-cli.js /usr/local/lib/clamclaw/sandbox-cli.js
+COPY dist/mail/sandbox-send.js /usr/local/lib/clamclaw/mail/sandbox-send.js
+RUN printf '{"type":"module"}\n' > /usr/local/lib/clamclaw/package.json && chmod +x /usr/local/lib/clamclaw/sandbox-cli.js && ln -s /usr/local/lib/clamclaw/sandbox-cli.js /usr/local/bin/clamclaw

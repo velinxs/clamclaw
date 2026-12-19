@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decryptMessage, fingerprint, generateKeys, loadKeys, signAndEncrypt, signMessage, verifyMessage } from "../src/mail/wire.ts";
+import { sign } from "node:crypto";
+import { decryptMessage, fingerprint, generateKeys, loadKeys, signAndEncrypt, signMessage, verifyMessage, signaturePayload } from "../src/mail/wire.ts";
 
 const store = () => mkdtempSync(join(tmpdir(), "clamclaw-keys-"));
 
@@ -47,6 +48,14 @@ test("encrypt-then-sign round trip; signature covers the ciphertext", async () =
   const flipped = Buffer.from(m.message, "base64");
   flipped[flipped.length - 1] ^= 1;
   assert.equal(verifyMessage({ ...m, message: flipped.toString("base64") }), false);
+  assert.equal(verifyMessage({ ...m, encrypted: false }), false);
+  assert.equal(verifyMessage({ ...m, recipient: alice.encryptionKey }), false);
+  assert.equal(verifyMessage({ ...m, encryptionKey: bob.encryptionKey }), false);
+  // Even a sender who can sign a corrupted age payload cannot make it decrypt.
+  const corrupt = { ...m, message: flipped.toString("base64") };
+  corrupt.signature = sign(null, signaturePayload(corrupt), alice.signing).toString("base64");
+  assert.equal(verifyMessage(corrupt), true);
+  await assert.rejects(decryptMessage(await loadKeys(bobDir), corrupt));
 });
 
 test("fingerprint matches OpenFused sha256_fingerprint_short", () => {

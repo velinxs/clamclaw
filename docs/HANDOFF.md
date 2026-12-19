@@ -65,3 +65,18 @@ Demo v2:
 
 - Delete the OpenAI key that was saved under the openrouter.ai network secret in the cloud environment, and rotate it.
 - Nothing has been published: repo is private, no npm or ClawHub publish, no DEV post, no survey.
+
+## Local implementation update (2026-12-18)
+
+- `clamclaw mail init`, `peer add`, `send`, `inbox`, `serve`, `middleware`, and `policy` are implemented. Peer fingerprints bind both public keys.
+- Native OpenShell HTTP hooks v2 middleware scans plaintext markdown then age-encrypts and signs it with the host keys. `transport: openshell` configures the existing OpenClaw plugin to use that path.
+- A real 0.1.9 Docker sandbox verified clean mail delivery (receiver verified and decrypted it), malicious mail denied by middleware (403 `clamclaw_malicious`), and GET `/config` denied by OpenShell policy (403). This validates the variable-length body replacement.
+- Setup is in `clamclaw/README.md`. The old recorded video and scripts are historical; the next step is a real two-machine OpenClaw demo using only Clamclaw.
+
+## Mail security and usability audit
+
+The queue-based transport described in `docs/MAIL-AUDIT.md` supersedes the direct-to-peer sandbox route above. The current plugin and CLI use signed public cards, an authenticated OpenShell submission hook, host-only encrypted pending envelopes, durable replay receipts and independent push retries. Live OpenShell 0.1.9 authenticated fan-out and policy denials passed. See the audit for stress results, archive behavior and remaining demo work.
+
+## LDAP discovery and authenticated mailbox binding
+
+Use existing authenticated LDAP (OpenLDAP, AD or Samba), with public signed cards in `labeledURI`. See the README organization directory section. `mail card --ldap` outputs the LDIF attribute, and `mail directory sync` reads and verifies the directory. No custom server. Directory contacts stay untrusted for scanning. Native mail services reload peers per request. The optional `mail middleware --sandbox-id <uuid>` binds mail submission authority to a verified OpenShell supervisor identity. The live OpenLDAP and OpenShell lab passed offline discovery, revocation, TLS and signature rejection, authorized send and cross-sandbox denial. A2A remains outside scope.

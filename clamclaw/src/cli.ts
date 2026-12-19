@@ -133,9 +133,9 @@ async function scan(argv: string[]): Promise<number> {
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
-const run = cmd === "scan" ? scan : null;
+const run = cmd === "scan" ? scan : cmd === "mail" ? (await import("./mail/cli.ts")).mail : null;
 if (!run) {
-  console.error("usage: clamclaw scan <paths...|-> [--strict] [--json] [--quarantine dir]");
+  console.error("usage: clamclaw scan <paths...|-> [--strict] [--json] [--quarantine dir] | clamclaw mail <command>");
   process.exit(2);
 }
 run(rest).then(

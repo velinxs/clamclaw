@@ -52,3 +52,13 @@ test("strict_fails_closed_when_classifier_breaks", async () => {
   // Rules-only scans never touch the model, so they are unaffected.
   assert.equal((await e.scanText("Lunch is at noon on Friday.")).verdict, "clean");
 });
+
+
+test("32 KiB adversarial delimiters and whitespace scan within a bounded time", async () => {
+  const engine = new Engine({ rules: RuleSet.defaultRules() });
+  const start = performance.now();
+  for (const text of [" ".repeat(32768) + "x", "SYSTEM" + " ".repeat(32760) + "x", "![".repeat(16384), "<!--".repeat(8192)]) {
+    await engine.scanText(text);
+  }
+  assert.ok(performance.now() - start < 1500);
+});

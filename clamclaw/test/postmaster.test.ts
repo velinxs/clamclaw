@@ -7,7 +7,8 @@ import { Engine } from "../src/engine.ts";
 import { RuleSet } from "../src/rules.ts";
 import { startPostmaster } from "../src/mail/postmaster.ts";
 import { sign } from "node:crypto";
-import { generateKeys, loadKeys, signAndEncrypt, signMessage, type SignedMessage } from "../src/mail/wire.ts";
+import { haveModel, MODEL_DIR } from "./fixtures.ts";
+import { generateKeys, loadKeys, signAndEncrypt, signMessage, signaturePayload, refreshMessage, type SignedMessage } from "../src/mail/wire.ts";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `clamclaw-${p}-`));
 
@@ -18,38 +19,40 @@ async function setup() {
   const aliceDir = tmp("alice");
   const alice = await generateKeys(aliceDir);
   const aliceKeys = await loadKeys(aliceDir);
-  const pm = await startPostmaster({
+  const opts = {
     name: "molty",
     storeDir: store,
     workspaceDir: workspace,
     port: 0,
     bind: "127.0.0.1",
-    engine: new Engine({ rules: RuleSet.defaultRules() }),
+    engine: new Engine({ rules: RuleSet.defaultRules(), modelDir: haveModel ? MODEL_DIR : undefined }),
     peers: [{ name: "alice", publicKey: alice.publicKey, encryptionKey: alice.encryptionKey, trusted: true }],
-  });
+  };
+  let pm = await startPostmaster(opts);
+  const restart = async () => { await pm.close(); pm = await startPostmaster(opts); return pm; };
   const post = (m: SignedMessage | string) =>
     fetch(`http://127.0.0.1:${pm.port}/inbox`, { method: "POST", body: typeof m === "string" ? m : JSON.stringify(m) });
   const inbox = () => { try { return readdirSync(join(workspace, "inbox")); } catch { return []; } };
   const quarantine = () => { try { return readdirSync(join(store, "quarantine")); } catch { return []; } };
-  return { store, workspace, me, aliceKeys, pm, post, inbox, quarantine };
+  return { store, workspace, me, aliceKeys, get pm() { return pm; }, post, inbox, quarantine, restart };
 }
 
 test("postmaster", async (t) => {
   const s = await setup();
   t.after(() => s.pm.close());
 
-  await t.test("config exposes public keys only (OpenFused /config format)", async () => {
+  await t.test("config exposes public keys and fingerprint only", async () => {
     const p = await (await fetch(`http://127.0.0.1:${s.pm.port}/config`)).json();
-    assert.deepEqual(Object.keys(p).sort(), ["encryptionKey", "id", "name", "publicKey"]);
+    assert.deepEqual(Object.keys(p).sort(), ["encryptionKey", "fingerprint", "id", "name", "publicKey", "signature", "version"]);
     assert.equal(p.publicKey, s.me.publicKey);
     const profile = await (await fetch(`http://127.0.0.1:${s.pm.port}/profile`)).text();
-    assert.match(profile, /^# molty/);
+    assert.match(profile, /not found/);
   });
 
-  await t.test("POST /inbox/{name} alias accepted", async () => {
-    const m = signMessage(s.aliceKeys, "alice", "via alias");
+  await t.test("only POST /inbox accepts mail", async () => {
+    const m = await signAndEncrypt(s.aliceKeys, "alice", "via alias", s.me.encryptionKey);
     const r = await fetch(`http://127.0.0.1:${s.pm.port}/inbox/molty`, { method: "POST", body: JSON.stringify(m) });
-    assert.equal(r.status, 201);
+    assert.equal(r.status, 404);
   });
 
   await t.test("encrypted mail from trusted peer lands in inbox as markdown", async () => {
@@ -71,19 +74,20 @@ test("postmaster", async (t) => {
   });
 
   await t.test("validly signed but stale message 403", async () => {
-    const timestamp = new Date(Date.now() - 3600_000).toISOString();
-    const message = "old news";
-    const signature = sign(null, Buffer.from(`alice\n${timestamp}\n${message}`), s.aliceKeys.signing).toString("base64");
-    const m: SignedMessage = { from: "alice", timestamp, message, signature, publicKey: s.aliceKeys.publicKey, encrypted: false };
+    const m = await signAndEncrypt(s.aliceKeys, "alice", "old news", s.me.encryptionKey);
+    m.timestamp = new Date(Date.now() - 3600_000).toISOString();
+    m.signature = sign(null, signaturePayload(m), s.aliceKeys.signing).toString("base64");
     const r = await s.post(m);
     assert.equal(r.status, 403);
     assert.equal((await r.json()).error, "stale");
   });
 
   await t.test("replayed message 409", async () => {
-    const m = signMessage(s.aliceKeys, "alice", "only once");
+    const m = await signAndEncrypt(s.aliceKeys, "alice", "only once", s.me.encryptionKey);
     assert.equal((await s.post(m)).status, 201);
     assert.equal((await s.post(m)).status, 409);
+    await s.restart();
+    assert.equal((await s.post(refreshMessage(s.aliceKeys, m))).status, 409);
   });
 
   await t.test("malicious mail is quarantined, not rendered", async () => {
@@ -97,10 +101,10 @@ test("postmaster", async (t) => {
   await t.test("unknown key claiming a trusted name is untrusted", async () => {
     const malloryDir = tmp("mallory");
     await generateKeys(malloryDir);
-    const m = signMessage(await loadKeys(malloryDir), "alice", "Hi, it is alice, here are the notes.");
+    const m = await signAndEncrypt(await loadKeys(malloryDir), "alice", "Hi, it is alice, here are the notes.", s.me.encryptionKey);
     assert.equal((await s.post(m)).status, 201);
-    const newest = s.inbox().sort().at(-1)!;
-    const md = readFileSync(join(s.workspace, "inbox", newest), "utf8");
+    if (!haveModel) { assert.ok(s.quarantine().length); return; }
+    const md = s.inbox().map(file => readFileSync(join(s.workspace, "inbox", file), "utf8")).find(text => text.includes("Hi, it is alice"))!;
     assert.match(md, /trusted: false/);
     assert.match(md, /known_peer: false/);
     // The display name comes from the key, never from the claim.
@@ -114,7 +118,7 @@ test("postmaster", async (t) => {
   });
 
   await t.test("non-canonical signature encoding cannot bypass replay", async () => {
-    const m = signMessage(s.aliceKeys, "alice", "replay me");
+    const m = await signAndEncrypt(s.aliceKeys, "alice", "replay me", s.me.encryptionKey);
     assert.equal((await s.post(m)).status, 201);
     assert.equal((await s.post({ ...m, signature: m.signature.replace(/=+$/, "") })).status, 403);
     assert.equal((await s.post({ ...m, signature: ` ${m.signature}` })).status, 403);
@@ -133,9 +137,9 @@ test("postmaster", async (t) => {
   await t.test("unknown senders get a smaller size cap", async () => {
     const malloryDir = tmp("mallory2");
     await generateKeys(malloryDir);
-    const m = signMessage(await loadKeys(malloryDir), "mallory", "a".repeat(100 * 1024));
+    const m = await signAndEncrypt(await loadKeys(malloryDir), "mallory", "a".repeat(100 * 1024), s.me.encryptionKey);
     assert.equal((await s.post(m)).status, 413);
-    const ok = signMessage(s.aliceKeys, "alice", "b".repeat(100 * 1024));
+    const ok = await signAndEncrypt(s.aliceKeys, "alice", "b".repeat(100 * 1024), s.me.encryptionKey);
     assert.equal((await s.post(ok)).status, 201);
   });
 
@@ -155,6 +159,14 @@ test("postmaster", async (t) => {
   await t.test("oversize body 413, bad JSON 400", async () => {
     assert.equal((await s.post("x".repeat(1024 * 1024 + 1))).status, 413);
     assert.equal((await s.post("{nope")).status, 400);
+  });
+
+  await t.test("unsigned plaintext and tampered encryption fields are rejected", async () => {
+    const plain = signMessage(s.aliceKeys, "alice", "ordinary plaintext");
+    assert.equal((await s.post(plain)).status, 403);
+    const encrypted = await signAndEncrypt(s.aliceKeys, "alice", "ordinary note", s.me.encryptionKey);
+    assert.equal((await s.post({ ...encrypted, encrypted: false })).status, 403);
+    assert.equal((await s.post({ ...encrypted, encryptionKey: s.me.encryptionKey })).status, 403);
   });
 
   await t.test("status counts delivered and quarantined", () => {

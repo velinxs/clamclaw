@@ -1,8 +1,7 @@
-// Postmaster: lightweight OpenFused-compatible inbox with prompt-injection screening.
+// Clamclaw public inbox with authenticated, encrypted mail and prompt-injection screening.
 //
-// POST /inbox  signed (optionally age-encrypted) message, OpenFused wire format
-// GET  /config   { id, name, publicKey, encryptionKey } for peers to import (OpenFused format)
-// GET  /profile  PROFILE.md-style text (OpenFused format)
+// POST /inbox  versioned Clamclaw signed, age-encrypted envelope
+// GET /config   signed public address card
 //
 // No LLM here. Order of checks: size, JSON, signature, freshness, replay,
 // decrypt, scan. Clean mail is rendered as markdown into <workspace>/inbox/;
@@ -11,12 +10,14 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { prepareMailStorage, publishFile } from "./storage.ts";
+import { addressCard, cardFingerprint } from "./config.ts";
 import type { Engine, Report } from "../engine.ts";
-import { decryptMessage, fingerprint, loadKeys, verifyMessage, type Keys, type SignedMessage } from "./wire.ts";
+import { decryptMessage, fingerprint, loadKeys, messageId, verifyMessage, type Keys, type SignedMessage } from "./wire.ts";
 
-export type Peer = { name: string; publicKey: string; encryptionKey: string; endpoint?: string; trusted?: boolean };
+export type Peer = { name: string; publicKey: string; encryptionKey: string; endpoint?: string; trusted?: boolean; directory?: string };
 
 export type PostmasterOptions = {
   name: string;
@@ -26,6 +27,9 @@ export type PostmasterOptions = {
   bind: string;
   engine: Engine;
   peers: Peer[];
+  getPeers?: () => Peer[];
+  knownOnly?: boolean;
+  publicUrl?: string;
   /** One line per accepted message, for the operator's log. */
   log?: (line: string) => void;
 };
@@ -38,7 +42,6 @@ const RATE_PER_MIN = 60;
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
 const MAX_SKEW_MS = 600_000; // OpenFused rejects messages more than 10 minutes off
 
-const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
 const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64);
 const count = (dir: string, ext: string) => {
   try {
@@ -55,6 +58,7 @@ function render(m: SignedMessage, text: string, peer: Peer | undefined, report: 
     peer ? `from: ${safe(peer.name)}` : `from: unknown-${fingerprint(m.publicKey)}`,
     `claimed_from: ${safe(m.from)}`,
     `sender_id: ${fingerprint(m.publicKey)}`,
+    `sender_fingerprint: ${cardFingerprint(m.publicKey, m.encryptionKey)}`,
     `known_peer: ${peer !== undefined}`,
     `trusted: ${peer?.trusted === true}`,
     "verified: true",
@@ -71,6 +75,7 @@ function render(m: SignedMessage, text: string, peer: Peer | undefined, report: 
 }
 
 export async function startPostmaster(opts: PostmasterOptions) {
+  prepareMailStorage(opts.storeDir, opts.workspaceDir);
   const keys: Keys = await loadKeys(opts.storeDir);
   const dirs = {
     raw: join(opts.storeDir, "inbox"),
@@ -79,24 +84,22 @@ export async function startPostmaster(opts: PostmasterOptions) {
   };
   for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
 
-  // Signatures seen within the freshness window; older ones are rejected as stale anyway.
-  const seen = new Map<string, number>();
-  const remember = (sig: string) => {
-    const now = Date.now();
-    for (const [k, t] of seen) if (now - t > 2 * MAX_SKEW_MS) seen.delete(k);
-    if (seen.has(sig)) return false;
-    seen.set(sig, now);
-    return true;
-  };
-
-  // Simple per-IP rate limit: unauthenticated senders cost CPU (strict scan) and disk.
-  const hits = new Map<string, number[]>();
+  const inFlight = new Set<string>();
+  let strictInFlight = 0;
+  let activeRequests = 0;
+  // Fixed windows and a bounded table keep unauthenticated clients from
+  // retaining memory indefinitely. Expired entries are pruned on demand.
+  const hits = new Map<string, { start: number; count: number }>();
   const allowed = (ip: string) => {
     const now = Date.now();
-    const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000);
-    recent.push(now);
-    hits.set(ip, recent);
-    return recent.length <= RATE_PER_MIN;
+    let bucket = hits.get(ip);
+    if (!bucket || now - bucket.start >= 60_000) {
+      for (const [key, item] of hits) if (now - item.start >= 60_000) hits.delete(key);
+      if (hits.size >= 4096) return false;
+      bucket = { start: now, count: 0 };
+      hits.set(ip, bucket);
+    }
+    return ++bucket.count <= RATE_PER_MIN;
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
@@ -105,15 +108,9 @@ export async function startPostmaster(opts: PostmasterOptions) {
       res.end(JSON.stringify(body));
     };
     if (req.method === "GET" && req.url === "/config") {
-      return send(200, { id: fingerprint(keys.publicKey), name: opts.name, publicKey: keys.publicKey, encryptionKey: keys.encryptionKey });
+      return send(200, { id: fingerprint(keys.publicKey), ...addressCard(opts.name, keys, opts.publicUrl) });
     }
-    if (req.method === "GET" && req.url === "/profile") {
-      res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
-      return res.end(`# ${opts.name}\n\nclamclaw mailbox (OpenFused-compatible).\n\n- signing key: ${keys.publicKey}\n- encryption key: ${keys.encryptionKey}\n`);
-    }
-    // OpenFused also accepts POST /inbox/{name} for multi-tenant compatibility.
-    const isInbox = req.url === "/inbox" || /^\/inbox\/[^/]+$/.test(req.url ?? "");
-    if (req.method !== "POST" || !isInbox) return send(404, { error: "not found" });
+    if (req.method !== "POST" || req.url !== "/inbox") return send(404, { error: "not found" });
     if (!allowed(req.socket.remoteAddress ?? "?")) return send(429, { error: "rate limited" });
 
     const chunks: Buffer[] = [];
@@ -133,45 +130,60 @@ export async function startPostmaster(opts: PostmasterOptions) {
     const m = parsed as SignedMessage;
     const fields = ["from", "timestamp", "message", "signature", "publicKey"] as const;
     if (fields.some((f) => typeof m[f] !== "string")) return send(400, { error: "missing fields" });
-    if (m.encrypted !== undefined && typeof m.encrypted !== "boolean") return send(400, { error: "bad encrypted flag" });
+    if (typeof m.encrypted !== "boolean") return send(400, { error: "bad encrypted flag" });
+    if (m.version !== 1 || typeof m.recipient !== "string" || typeof m.encryptionKey !== "string") return send(400, { error: "unsupported mail format" });
     if (!RFC3339.test(m.timestamp)) return send(400, { error: "bad timestamp" });
     if (!verifyMessage(m)) return send(403, { error: "bad signature" });
+    if (!m.encrypted || m.recipient !== keys.encryptionKey) return send(403, { error: "encryption required for this mailbox" });
     const ts = Date.parse(m.timestamp);
     if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > MAX_SKEW_MS) return send(403, { error: "stale" });
 
     // Identity is the signing key, not the claimed name.
-    const peer = opts.peers.find((p) => p.publicKey.toLowerCase() === m.publicKey.toLowerCase());
-    if (!peer && size > MAX_UNKNOWN_MAIL) return send(413, { error: "too large for an unknown sender" });
-    // verifyMessage only accepts the canonical signature encoding, so the string is a safe replay key.
-    if (!remember(m.signature)) return send(409, { error: "replay" });
-
-    let text: string;
+    const peer = (opts.getPeers?.() ?? opts.peers).find((p) => p.publicKey.toLowerCase() === m.publicKey.toLowerCase());
+    if (!peer && opts.knownOnly) return send(403, { error: "unknown sender" });
+    if (peer && peer.encryptionKey !== m.encryptionKey) return send(403, { error: "sender key changed" });
+    if (peer?.trusted !== true && size > MAX_UNKNOWN_MAIL) return send(413, { error: "too large for an untrusted sender" });
+    const id = messageId(m);
+    const receipt = join(dirs.raw, `${id}.json`);
+    if (existsSync(receipt)) return send(409, { error: "replay", id });
+    if (inFlight.has(id)) return send(503, { error: "delivery in progress" });
+    const strict = peer?.trusted !== true;
+    if (inFlight.size >= 64 || (strict && strictInFlight >= 4)) return send(503, { error: "receiver busy" });
+    inFlight.add(id);
+    if (strict) strictInFlight++;
     try {
-      text = await decryptMessage(keys, m);
-    } catch {
-      return send(400, { error: "cannot decrypt" });
-    }
+      let text: string;
+      try { text = await decryptMessage(keys, m); } catch { return send(400, { error: "cannot decrypt" }); }
+      if (!text.trim() || text.includes("\0") || Buffer.byteLength(text) > 128 * 1024) return send(400, { error: "invalid mail body" });
+      const report = await opts.engine.scanText(text, { strict });
+      if (strict && report.score === null && report.verdict === "clean") {
+        report.verdict = "suspicious";
+        report.notes.push({ kind: "classifier_error", value: "classifier unavailable for untrusted mail" });
+      }
+      const who = peer ? safe(peer.name) : "unknown";
+      const base = `${fingerprint(m.publicKey)}_${id}`;
+      const why = [...new Set(report.hits.map((h) => h.rule_id))].join(", ");
+      const score = report.score === null ? "" : ` classifier=${report.score.toFixed(3)}`;
+      const sender = `${who}${peer?.trusted ? " (trusted)" : ""} key ${fingerprint(m.publicKey)}`;
+      if (report.verdict === "clean") {
+        publishFile(dirs.inbox, `${base}.md`, render(m, text, peer, report, ts), 0o644);
+        opts.log?.(`mail from ${sender}: clean, delivered to inbox/`);
+      } else {
+        publishFile(dirs.quarantine, `${id}.json`, JSON.stringify({ message: m, report }, null, 2));
+        opts.log?.(`mail from ${sender}: ${report.verdict.toUpperCase()}${why ? ` [${why}]` : ""}${score}, quarantined`);
+      }
+      // The host-only receipt survives restart and is written only after the
+      // destination is successfully materialized, so failed writes can retry.
+      publishFile(dirs.raw, `${id}.json`, JSON.stringify(m));
+      send(201, { status: "accepted", id });
+    } finally { inFlight.delete(id); if (strict) strictInFlight--; }
 
-    const report = await opts.engine.scanText(text, { strict: peer?.trusted !== true });
-    const who = peer ? safe(peer.name) : "unknown";
-    const base = `${stamp()}_from-${who}-${fingerprint(m.publicKey)}_to-${safe(opts.name)}`;
-    writeFileSync(join(dirs.raw, `${base}.json`), JSON.stringify(m));
-
-    const why = [...new Set(report.hits.map((h) => h.rule_id))].join(", ");
-    const score = report.score === null ? "" : ` classifier=${report.score.toFixed(3)}`;
-    const sender = `${who}${peer?.trusted ? " (trusted)" : ""} key ${fingerprint(m.publicKey)}`;
-    if (report.verdict === "clean") {
-      writeFileSync(join(dirs.inbox, `${base}.md`), render(m, text, peer, report, ts));
-      opts.log?.(`mail from ${sender}: clean, delivered to inbox/`);
-    } else {
-      writeFileSync(join(dirs.quarantine, `${base}.json`), JSON.stringify({ message: m, report }, null, 2));
-      opts.log?.(`mail from ${sender}: ${report.verdict.toUpperCase()}${why ? ` [${why}]` : ""}${score}, quarantined`);
-    }
-    send(201, { status: "accepted" });
   };
 
-  const server = createServer((req, res) => {
-    // Never let one bad request take the Gateway process down.
+  const server = createServer({ requestTimeout: 20_000, headersTimeout: 10_000 }, (req, res) => {
+    // Limit simultaneous request bodies before buffering or classification.
+    if (activeRequests >= 64) { res.writeHead(503, { "connection": "close" }); res.end(); return; }
+    activeRequests++;
     handle(req, res).catch(() => {
       if (!res.headersSent) {
         try {
@@ -181,10 +193,10 @@ export async function startPostmaster(opts: PostmasterOptions) {
           // socket already gone
         }
       }
-    });
+    }).finally(() => { activeRequests--; });
   });
 
-  await new Promise<void>((resolve) => server.listen(opts.port, opts.bind, resolve));
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(opts.port, opts.bind, () => { server.removeListener("error", reject); resolve(); }); });
   return {
     port: (server.address() as AddressInfo).port,
     status: () => ({ inbox: count(dirs.inbox, ".md"), quarantined: count(dirs.quarantine, ".json") }),

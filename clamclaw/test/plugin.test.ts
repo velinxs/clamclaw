@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { initMail } from "../src/mail/config.ts";
 import { registerClamclaw, type PluginApiLike } from "../src/plugin-core.ts";
 
 function fakeApi(pluginConfig: Record<string, unknown>) {
@@ -63,4 +64,23 @@ test("mail notice appears once per change", async () => {
   } finally {
     await reg.service.stop();
   }
+});
+
+
+test("OpenShell transport uses the host mailbox and never sends via the outbox hook", async t => {
+  const root = mkdtempSync(join(tmpdir(), "clamclaw-native-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = join(root, "store");
+  const workspace = join(root, "workspace");
+  await initMail(store, "molty", workspace);
+  mkdirSync(join(workspace, "outbox"), { recursive: true });
+  const file = join(workspace, "outbox", "message.md");
+  writeFileSync(file, "---\nto: alice\n---\nhi");
+  const reg = fakeApi({ postmaster: { enabled: true, transport: "openshell", port: 0, submissionPort: 0, storeDir: store } });
+  await reg.service.start({});
+  try {
+    assert.match(reg.hooks.before_prompt_build({}, {}).appendSystemContext, /clamclaw mail send --sandbox/);
+    await reg.hooks.after_tool_call({}, {});
+    assert.ok(existsSync(file));
+  } finally { await reg.service.stop(); }
 });

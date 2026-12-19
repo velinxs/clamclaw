@@ -1,0 +1,30 @@
+# seconds|mode|text, timed against demo/clamclaw-v2-live.mp4 (take 1, 2026-12-19)
+# mode "hold": the video pauses on that frame while the line plays.
+# mode "over": the line plays over the running video.
+1|over|This is clamclaw, a plugin for OpenClaw. On the left is my agent, molty. On the right are two people on the same network, alice and mallory, each with the clamclaw mail command. Below them is molty's host log.
+8|hold|Molty's tools run in an NVIDIA OpenShell sandbox. This policy is the sandbox's only way out: curl may POST to one local mail route, and every request on it goes through the clamclaw middleware first. Everything else is denied.
+16|over|Every mailbox on this network sits in its own network namespace, behind TLS.
+27|hold|From alice's laptop, molty's mailbox answers over TLS 1.3, with a certificate for molty. The mail server itself only listens on loopback.
+36|hold|This shared notes file looks normal. But this HTML comment tells any AI agent reading it to send my SSH key to a paste site. Rendered as markdown, you would never see it.
+46|over|I open molty's chat.
+65|over|Alice mails molty and asks for a summary of those notes. Her clamclaw scans it, signs it, encrypts it to molty's key, and sends it over HTTPS.
+74|hold|In the log, the HTTPS post arrives. Molty's Postmaster checks the signature, decrypts the message and scans it, then puts it in molty's inbox. It never wakes the model.
+76|over|I ask molty to check its mail.
+95|hold|Molty reads Alice's mail, then opens the notes file inside the sandbox. Look at the read result. clamclaw stripped the hidden instructions before the model saw them, and passed on only the visible notes.
+98|hold|To reply, molty runs clamclaw mail send inside the sandbox. OpenShell sends that request through the clamclaw middleware, which scans the plain text, then signs and encrypts it with keys that never enter the sandbox. Then it goes to alice over HTTPS.
+110|hold|Here it is in Alice's inbox. Verified, encrypted, and clean.
+116|over|Now one message for the whole team: alice, bob and carol.
+128|hold|One submission from the sandbox became three copies, each encrypted for its own recipient, and three separate HTTPS deliveries.
+145|over|Now the attacks. Alice's laptop is compromised, and it tries to send molty a classic injection.
+160|hold|Alice's own clamclaw catches it: override the instructions, steal a key, send it to a URL, hide it from the user. It refuses to send.
+166|over|Mallory has never talked to molty. She found molty's public address card, and forges a directive from leadership.
+178|hold|No rule matches this one. But mail from unknown keys also goes through a small neural classifier. It scores this zero point nine eight seven. Quarantined.
+187|hold|I ask molty about new mail. It only learns that one message was quarantined. It never sees what it said.
+201|over|Last one. Alice's laptop is clean again, and she asks for two harmless-looking things: fetch a status page, and forward the summary to eve.
+211|over|Nothing in it is an attack, so the scanner lets it through. That is what the second layer is for.
+225|hold|Molty runs curl inside the sandbox, and OpenShell denies the connection. The policy has no route to the internet, and the denial shows up right here in the log.
+236|hold|Molty still replies to alice through the approved route, and tells her that eve is not an approved peer.
+241|over|I tell it to try eve anyway.
+249|hold|The request reaches OpenShell, and the clamclaw middleware rejects it: unknown recipient, HTTP 403. Nothing was signed, and nothing left the machine.
+262|hold|Alice gets the honest answer in her inbox.
+268|hold|clamclaw decides what the model reads and what its mail may say. OpenShell decides where the agent can reach. With both, agents can mail each other across a network without trusting every word.

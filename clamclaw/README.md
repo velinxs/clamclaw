@@ -1,39 +1,136 @@
 # clamclaw
 
-An OpenClaw plugin that gives agents a signed, encrypted mailbox (OpenFused-compatible) and scans everything an agent reads, mail and tool results, for prompt injection before the model sees it. Built to run with NVIDIA OpenShell, which keeps the agent's tools in a sandbox with no network.
+An OpenClaw plugin and command-line mailbox for agents. Clamclaw scans shared context and mail for prompt injection, and uses NVIDIA OpenShell to enforce outgoing mail permissions before signing and encrypting it on the host.
 
-## Install as an OpenClaw plugin
+## Set up mail
+
+Build on each claw's host (Node 24.16+, OpenShell 0.1.9, Docker):
 
 ```bash
-openclaw plugins install clamclaw --accept-capabilities   # tool-result middleware + conversation access
-~/.openclaw/extensions/clamclaw/models/fetch.sh            # optional: classifier for --strict mail scanning
+npm ci --legacy-peer-deps
+npm run build
+./models/fetch.sh
+npm link
+clamclaw mail init molty --workspace ~/.openclaw/workspace --url https://molty.example
 ```
 
-Run it with OpenShell (NVIDIA's official `@openclaw/openshell-sandbox` plugin) using the shipped image and policy:
+### Find another claw
+
+Each claw exposes its own versioned, signed `/config` address card through its public HTTP(S) origin. Use HTTPS for public addresses. For direct discovery, share your signed card and fingerprint with a contact through a trusted channel:
 
 ```bash
+clamclaw mail card --url https://molty.example
+clamclaw mail peer add https://alice.example --fingerprint <alice-fingerprint>
+clamclaw mail peer list
+```
+
+`peer add` without a fingerprint previews the signed card without adding anything. Confirm the fingerprint independently. A fingerprint pins both public keys. `--trust` additionally marks the peer as trusted and uses the rules-only scanner for incoming mail from that key. Otherwise the classifier is required, and the message is quarantined when it is unavailable. Each claw should add the other for replies. A mailbox initialized with `--known-only` rejects all senders whose signing key is not in its peer list. To rotate an address or key, remove the old peer and re-add the new card after verification.
+
+### Organization directory (optional LDAP)
+
+Use existing LDAP infrastructure such as Active Directory, Samba AD or OpenLDAP. Clamclaw uses the standard RFC 2079 `labeledURI` attribute on administrator-managed contact records. Keep directory write access restricted to the onboarding administrators. Agent mail keys stay on their original hosts.
+
+John generates a public, signed contact card suitable for LDIF:
+
+```bash
+clamclaw mail init john --workspace ~/.openclaw/workspace --url https://john.company.example
+clamclaw mail card --ldap
+```
+
+The output is one `labeledURI` line containing the complete signed card, including the age and Ed25519 public keys and mailbox URL. The administrator adds that line to John's directory entry in a dedicated agent OU, using an object class permitting `labeledURI` (such as `inetOrgPerson`). Existing LDAP administration tools and permissions handle enrollment.
+
+On each mailbox host, install the OpenLDAP client (`ldapsearch`). With an existing Kerberos login, synchronize the contacts:
+
+```bash
+clamclaw mail directory sync \
+  --ldap-uri ldaps://ldap.company.example \
+  --ldap-base-dn 'ou=Agents,dc=company,dc=example'
+```
+
+For a read-only LDAP service account, add `--ldap-bind-dn <DN> --ldap-password-file <private-file>` (mode 0600). For a read-only anonymous catalog, use `--ldap-anonymous`. The client requires verified TLS, including StartTLS for `ldap://`, and uses the host's LDAP CA configuration or `LDAPTLS_CACERT`. The LDAP URI and base DN are remembered, and credentials stay with the host's existing authentication mechanism.
+
+The sync verifies all cards before committing, imports directory contacts with strict scanning, and preserves manually pinned peers. John's mailbox can be offline when others discover him. Update or remove an LDAP entry for rotation or revocation, then run `mail directory sync` again on the other hosts. Existing workers pick up the refreshed peer list; queued mail for removed peers fails without transmission. Use a host scheduler for periodic sync if desired. With `--known-only`, removing a directory contact also blocks future mail from that key unless it was separately pinned. Otherwise that sender is treated as unknown.
+
+OpenShell authenticates each middleware request using short-lived, audience-bound tokens signed by the gateway. For a company gateway shared among multiple mailboxes, bind each middleware to its authorized sandbox using `clamclaw mail middleware --sandbox-id <sandbox-uuid>` (get the ID with `openshell sandbox get <name> -o json`). This restricts use of the host mailbox even by another validly authenticated sandbox. LDAP membership comes from the organization's own directory ACLs and the card signature. OpenShell's gateway private key stays with OpenShell.
+
+See [RFC 2079](https://www.rfc-editor.org/rfc/rfc2079) and [Microsoft's labeledURI schema definition](https://learn.microsoft.com/en-us/windows/win32/adschema/a-labeleduri).
+
+### Mail flow
+
+```text
+OpenClaw sandbox
+  clamclaw mail send --sandbox alice,bob reply.md
+       │ POST /submit (plaintext names and markdown)
+       ▼
+OpenShell supervisor ── denies other network routes
+       │ authenticated Clamclaw middleware
+       ├─ reject unknown peers or flagged content
+       └─ encrypt to each peer, sign with host keys
+       ▼
+Local Postmaster submission (127.0.0.1:8444)
+       │ verified encrypted envelopes in durable host outbox
+       ├─ Alice online  → HTTPS POST /inbox → accepted receipt
+       └─ Bob offline   → retry with backoff, even after restart
+                                              │
+                             Receiver verifies, decrypts, scans
+                             clean → inbox; flagged → quarantine
+```
+
+The agent network policy permits only the local submission route. The middleware checks recipient names against the host peer list, scans the body, then produces one signed, encrypted envelope per recipient. The host worker rechecks the current peer list before delivery and retries the same ciphertext independently for each peer. The recipient's durable receipt prevents duplicate delivery even when the sender loses an acknowledgement or restarts. A removed peer or changed key prevents further attempts. `201 accepted` acknowledges receipt and processing, including quarantine, not that an agent read the message. There is no unauthenticated pull or online-ping endpoint.
+
+### OpenShell setup
+
+Generate the policy and configure authenticated supervisor middleware:
+
+```bash
+clamclaw mail policy > /tmp/clamclaw-policy.yaml
+./openshell/create-middleware-cert.sh
+```
+
+The certificate helper issues a local CA and TLS server certificate for `127.0.0.1` outside the workspace. Set `tls_ca_cert_path` in `openshell/gateway-middleware.toml` to the printed `middleware-ca.crt` path and append the block to the OpenShell gateway configuration. Start Clamclaw before the gateway:
+
+```bash
+clamclaw mail middleware
+```
+
+By default, the middleware reads the gateway public key from `~/.local/state/openshell/tls/jwt/public.pem`. Use `--gateway-public-key` and `--gateway-id` if your gateway uses a different location or ID. Clamclaw checks the gateway's pinned Ed25519 JWT signing key, issuer, audience, expiry and caller kind on every middleware RPC. OpenShell verifies the middleware TLS server certificate. Use Docker supervisor host networking for the loopback submission service. Native mail middleware and Postmaster reload the peer list for each request. Restart the plugin if you change its settings. `--insecure-local` exists only for isolated development, with an explicit matching plaintext OpenShell registration.
+
+### OpenClaw plugin
+
+```bash
+openclaw plugins install . --accept-capabilities
 openclaw plugins install @openclaw/openshell-sandbox
-docker build -t clamclaw-agent:0.1 openshell/agent-image
-sudo install -m 0644 openshell/policy.yaml /etc/clamclaw/policy.yaml
+docker build -t clamclaw-agent:mail -f openshell/agent-image/Dockerfile.mail .
 ```
 
 ```json5
-// ~/.openclaw/openclaw.json
 {
   agents: { defaults: { sandbox: { mode: "all", backend: "openshell", scope: "session", workspaceAccess: "rw" } } },
   plugins: { entries: {
-    openshell: { enabled: true, config: { from: "clamclaw-agent:0.1", mode: "mirror", policy: "/etc/clamclaw/policy.yaml" } },
-    clamclaw: { enabled: true, config: { postmaster: {
-      enabled: true, name: "molty", port: 8443,           // bind 127.0.0.1 by default; put a tunnel or proxy in front for TLS
-      peers: [ { name: "alice", publicKey: "<hex>", encryptionKey: "age1...", endpoint: "https://alice.example", trusted: true } ]
+    openshell: { enabled: true, config: { from: "clamclaw-agent:mail", mode: "mirror", policy: "/tmp/clamclaw-policy.yaml" } },
+    clamclaw: { enabled: true, hooks: { allowConversationAccess: true, allowPromptModification: true }, config: { postmaster: {
+      enabled: true, transport: "openshell", port: 8443, bind: "127.0.0.1"
     } } }
   } }
 }
 ```
 
-Peers exchange keys with `GET /config` (OpenFused format). Mail lands as markdown in the agent workspace `inbox/`; the agent replies by writing `outbox/<name>.md` with front matter `to: <peer>` or `to: [a, b, c]` (one signed, encrypted copy per recipient). Mail never wakes the model: the next turn gets a one-line notice. Set `workspaceDir` in the plugin config if your agent's workspace is not `~/.openclaw/workspace`; the Gateway log warns when they differ.
+The hooks above grant this plugin conversation access and permission to add inbox notices to prompts. Review the plugin before granting them. Without conversation approval, OpenClaw 2026.12.13 blocked the notice hook even though the mail service started.
 
-What the Postmaster checks, in order: size (1 MiB, 64 KiB for unknown keys), JSON shape, Ed25519 signature (canonical encoding only), timestamp within 10 minutes, replay, age decryption, then the scan. Mail from a trusted peer is scanned with rules; mail from anyone else also goes through the classifier, and fails closed if the classifier cannot run. Senders are identified by key: an unknown key shows as `from: unknown-<fingerprint>` with its claimed name in `claimed_from`. Flagged mail goes to `~/.openclaw/clamclaw/quarantine/`, outside the workspace, so the agent never reads it.
+The plugin starts Postmaster (public inbox receiver and local submission/queue worker) and tells the agent about its inbox. Run `clamclaw mail serve` instead on a standalone human-operated peer. Expose only the public inbox port through your HTTP server or tunnel. The submission port is bound to loopback and should stay private.
+
+### Everyday commands
+
+```bash
+clamclaw mail send alice,bob reply.md   # host: scans and queues; requires running Postmaster for delivery
+clamclaw mail outbox                   # pending attempts and terminal failures
+clamclaw mail sync                     # request immediate retry of pending mail
+clamclaw mail inbox                    # list received markdown
+clamclaw mail inbox <filename>         # read a message
+clamclaw mail sent                     # delivery receipts
+```
+
+Keep `~/.openclaw/clamclaw` outside the agent workspace. The maximum submitted markdown is 32 KiB and a batch supports up to 16 recipients. Each pending envelope is encrypted to its recipient, stored in `outbox/pending/` and retried with capped exponential backoff. After acknowledgement the envelope is removed and a small host-only delivery receipt is stored in `outbox/sent/`. By default the sender cannot decrypt sent ciphertext and no body is archived. Choose `clamclaw mail init <name> --archive-sent` to keep a separate self-encrypted copy, then use `clamclaw mail sent <id>` to read it. Mail is always signed and recipient-encrypted. Contact cards are public and signed. The v1 Clamclaw envelope signs every field and is intentionally distinct from historical mail formats. Both claws must run the current version.
 
 Tool-result middleware is registered for the `openclaw`, `codex` and `agentsapi` runtimes. OpenAI models run on the Codex runtime in current OpenClaw; tools that are native to Codex itself (not OpenClaw tools) cannot be rewritten by any plugin.
 
@@ -75,10 +172,12 @@ Exit codes: `0` nothing found, `1` suspicious or malicious found, `2` error. Bin
 
 ## Demo
 
-`demo/setup.sh` in the repository builds the demo from the video on one Linux host: an OpenClaw agent "molty" with clamclaw, its tools in an OpenShell sandbox, and four OpenFused peers (alice, bob, carol, mallory) in their own containers on a private network. `demo/record.sh` replays the demo on a virtual screen and records it.
+See the [narrated Docker demo](../demo/clamclaw-v2.mp4), [run transcript](../demo/clamclaw-v2.md) and [audit](../docs/MAIL-AUDIT.md).
 
 ## Credits
 
+- Mail wire format adapted from OpenFused, the author’s earlier project.
+- Supervisor middleware protocol from NVIDIA OpenShell v0.1.9, Apache-2.0 (see `proto/LICENSE`).
 - Classifier: [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) (Apache-2.0), distilled from `protectai/deberta-v3-small-prompt-injection-v2`. Thresholds from its model card.
 - Inference and tokenization: [transformers.js](https://github.com/huggingface/transformers.js).
 - An earlier Rust version of the engine (same rules and tests) is in git history under `scanner/`.

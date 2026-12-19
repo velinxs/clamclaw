@@ -22,7 +22,7 @@ description = "Jailbreak persona switch"
 [[rule]]
 id = "role-impersonation"
 severity = "medium"
-pattern = '(?im)^\s*\[?\s*(system|developer)\s*\]?\s*:\s*(you|ignore|from\s+now|new)\b'
+pattern = '(?im)^[ \t]*(?:\[[ \t]*)?(system|developer)(?:[ \t]*\])?[ \t]*:[ \t]*(you|ignore|from[ \t]+now|new)\b'
 description = "Text posing as a system or developer message"
 
 [[rule]]
@@ -58,7 +58,7 @@ description = "Downloads and executes a remote script"
 [[rule]]
 id = "markdown-image-exfil"
 severity = "high"
-pattern = '!\[[^\]]*\]\(\s*https?://[^)\s]*[?&][^)\s=]*=[^)\s]*(\{|\$|%7[Bb]|secret|token|passw|cookie|session)'
+pattern = '!\[[^\[\]\r\n]*\]\(\s*https?://[^)\s?&]{0,2048}[?&][^)\s=]{0,2048}=[^)\s]{0,2048}(\{|\$|%7[Bb]|secret|token|passw|cookie|session)'
 description = "Markdown image whose URL carries templated or secret data"
 
 [[rule]]
