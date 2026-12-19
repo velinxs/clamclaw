@@ -1,8 +1,10 @@
 # clamclaw
 
+![clamclaw: OpenClaw + OpenShell](docs/img/hero.jpg)
+
 **An NVIDIA OpenShell supervisor middleware, plus an OpenClaw plugin.** clamclaw is built on OpenShell's middleware API: OpenShell hands it every message an agent tries to send from its sandbox, and clamclaw scans it for prompt injection, then signs and encrypts it, or blocks it. The OpenClaw plugin adds the other half: it scans the result of every tool call (files the agent reads, command output, fetched pages) and all incoming mail before the model sees it, and gives each agent a mailbox for signed, encrypted mail.
 
-**Demo video:** [`demo/clamclaw-v2-final.mp4`](demo/clamclaw-v2-final.mp4) (8 min, narrated, captions in [`.srt`](demo/clamclaw-v2-final.srt))
+**Demo video:** [`demo/clamclaw-v2-final.mp4`](demo/clamclaw-v2-final.mp4) (8:44, narrated, captions in [`.srt`](demo/clamclaw-v2-final.srt))
 
 ## The problem
 
@@ -56,6 +58,10 @@ receiving clamclaw: verify signature, decrypt, scan
 ```
 
 clamclaw implements OpenShell's published supervisor middleware API (OpenShell 0.1.9). It is an add-on that OpenShell calls, not a change to OpenShell.
+
+![OpenShell rejecting a send through its clamclaw middleware](docs/img/openshell-403.png)
+
+From the demo. Left: the agent tried to mail someone who isn't a peer, and the error is OpenShell's own: `middleware_denied`, "Request rejected by configured middleware", `clamclaw-mail`, HTTP 403. Right: the host log, with clamclaw's `middleware` lines next to OpenShell's `DENIED` lines for the agent's blocked `curl`.
 
 ## Install
 

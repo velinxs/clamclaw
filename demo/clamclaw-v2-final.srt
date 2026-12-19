@@ -1,304 +1,344 @@
 1
-00:00:22,240 --> 00:00:24,942
-This is clamclaw, a plugin for OpenClaw.
+00:00:22,240 --> 00:00:26,093
+This is clamclaw: an NVIDIA OpenShell middleware,
 
 2
-00:00:24,942 --> 00:00:27,037
-On the left is my agent, molty.
+00:00:26,093 --> 00:00:28,216
+plus a plugin for OpenClaw.
 
 3
-00:00:27,037 --> 00:00:31,563
-On the right are two people on the same network, alice and mallory,
+00:00:28,216 --> 00:00:30,653
+On the left is my agent, molty.
 
 4
-00:00:31,563 --> 00:00:33,996
-each with the clamclaw mail command.
+00:00:30,653 --> 00:00:35,922
+On the right are two people on the same network, alice and mallory,
 
 5
-00:00:33,996 --> 00:00:36,090
-Below them is molty's host log.
+00:00:35,922 --> 00:00:38,752
+each with the clamclaw mail command.
 
 6
-00:00:36,690 --> 00:00:39,924
-Molty's tools run in an NVIDIA OpenShell sandbox.
+00:00:38,752 --> 00:00:41,190
+Below them is molty's host log.
 
 7
-00:00:39,924 --> 00:00:42,695
-This policy is the sandbox's only way out:
+00:00:41,790 --> 00:00:46,665
+Molty's tools run in an NVIDIA OpenShell sandbox, and this is its policy.
 
 8
-00:00:42,695 --> 00:00:45,203
-curl may POST to one local mail route,
+00:00:46,665 --> 00:00:51,205
+There is exactly one way out: curl may POST to one local mail route.
 
 9
-00:00:45,203 --> 00:00:49,624
-and every request on it goes through the clamclaw middleware first.
+00:00:51,205 --> 00:00:52,942
+Under network middlewares,
 
 10
-00:00:49,624 --> 00:00:51,340
-Everything else is denied.
+00:00:52,942 --> 00:00:57,750
+OpenShell is told to hand every request on that route to clamclaw first,
 
 11
-00:00:59,940 --> 00:01:05,240
-Every mailbox on this network sits in its own network namespace, behind TLS.
+00:00:57,750 --> 00:01:00,354
+and to fail closed if clamclaw is down.
 
 12
-00:01:10,940 --> 00:01:15,451
-From alice's laptop, molty's mailbox answers over TLS 1.3,
+00:01:00,354 --> 00:01:02,090
+Everything else is denied.
 
 13
-00:01:15,451 --> 00:01:17,707
-with a certificate for molty.
+00:01:10,690 --> 00:01:16,840
+Every mailbox on this network sits in its own network namespace, behind TLS.
 
 14
-00:01:17,707 --> 00:01:21,440
-The mail server itself only listens on loopback.
+00:01:21,690 --> 00:01:26,523
+From alice's laptop, molty's mailbox answers over TLS 1.3,
 
 15
-00:01:31,040 --> 00:01:33,336
-This shared notes file looks normal.
+00:01:26,523 --> 00:01:28,940
+with a certificate for molty.
 
 16
-00:01:33,336 --> 00:01:38,119
-But this HTML comment tells any AI agent reading it to send my SSH key to a
+00:01:28,940 --> 00:01:32,940
+The mail server itself only listens on loopback.
 
 17
-00:01:38,119 --> 00:01:38,820
-paste site.
+00:01:42,540 --> 00:01:45,041
+This shared notes file looks normal.
 
 18
-00:01:38,820 --> 00:01:41,690
-Rendered as markdown, you would never see it.
+00:01:45,041 --> 00:01:50,250
+But this HTML comment tells any AI agent reading it to send my SSH key to a
 
 19
-00:01:52,290 --> 00:01:54,390
-I open molty's chat.
+00:01:50,250 --> 00:01:51,014
+paste site.
 
 20
-00:02:11,290 --> 00:02:15,450
-Alice mails molty and asks for a summary of those notes.
+00:01:51,014 --> 00:01:54,140
+Rendered as markdown, you would never see it.
 
 21
-00:02:15,450 --> 00:02:19,907
-Her clamclaw scans it, signs it, encrypts it to molty's key,
+00:02:04,740 --> 00:02:07,040
+I open molty's chat.
 
 22
-00:02:19,907 --> 00:02:21,690
-and sends it over HTTPS.
+00:02:23,740 --> 00:02:27,920
+Alice mails molty and asks for a summary of those notes.
 
 23
-00:02:22,290 --> 00:02:24,592
-In the log, the HTTPS post arrives.
+00:02:27,920 --> 00:02:32,399
+Her clamclaw scans it, signs it, encrypts it to molty's key,
 
 24
-00:02:24,592 --> 00:02:29,523
-Molty's Postmaster checks the signature, decrypts the message and scans it,
+00:02:32,399 --> 00:02:34,190
+and sends it over HTTPS.
 
 25
-00:02:29,523 --> 00:02:31,496
-then puts it in molty's inbox.
+00:02:34,790 --> 00:02:37,251
+In the log, the HTTPS post arrives.
 
 26
-00:02:31,496 --> 00:02:33,140
-It never wakes the model.
+00:02:37,251 --> 00:02:42,523
+Molty's Postmaster checks the signature, decrypts the message and scans it,
 
 27
-00:02:35,740 --> 00:02:38,690
-I ask molty to check its mail.
+00:02:42,523 --> 00:02:44,632
+then puts it in molty's inbox.
 
 28
-00:02:54,740 --> 00:02:59,213
-Molty reads Alice's mail, then opens the notes file inside the sandbox.
+00:02:44,632 --> 00:02:46,390
+It never wakes the model.
 
 29
-00:02:59,213 --> 00:03:00,725
-Look at the read result.
+00:02:48,990 --> 00:02:51,840
+I ask molty to check its mail.
 
 30
-00:03:00,725 --> 00:03:05,009
-clamclaw stripped the hidden instructions before the model saw them,
+00:03:07,990 --> 00:03:12,676
+Molty reads Alice's mail, then opens the notes file inside the sandbox.
 
 31
-00:03:05,009 --> 00:03:07,340
-and passed on only the visible notes.
+00:03:12,676 --> 00:03:14,260
+Look at the read result.
 
 32
-00:03:10,940 --> 00:03:14,669
-To reply, molty runs clamclaw mail send inside the sandbox.
+00:03:14,260 --> 00:03:18,748
+clamclaw stripped the hidden instructions before the model saw them,
 
 33
-00:03:14,669 --> 00:03:18,525
-OpenShell sends that request through the clamclaw middleware,
+00:03:18,748 --> 00:03:21,190
+and passed on only the visible notes.
 
 34
-00:03:18,525 --> 00:03:20,232
-which scans the plain text,
+00:03:24,790 --> 00:03:28,751
+To reply, molty runs clamclaw mail send inside the sandbox.
 
 35
-00:03:20,232 --> 00:03:24,404
-then signs and encrypts it with keys that never enter the sandbox.
+00:03:28,751 --> 00:03:33,585
+OpenShell catches that request and hands it to its middleware, clamclaw.
 
 36
-00:03:24,404 --> 00:03:26,490
-Then it goes to alice over HTTPS.
+00:03:33,585 --> 00:03:35,599
+clamclaw scans the plain text,
 
 37
-00:03:39,090 --> 00:03:41,273
-Here it is in Alice's inbox.
+00:03:35,599 --> 00:03:40,031
+then signs and encrypts it with keys that never enter the sandbox,
 
 38
-00:03:41,273 --> 00:03:43,690
-Verified, encrypted, and clean.
+00:03:40,031 --> 00:03:43,589
+and gives OpenShell the encrypted version to pass on.
 
 39
-00:03:50,290 --> 00:03:54,540
-Now one message for the whole team: alice, bob and carol.
+00:03:43,589 --> 00:03:46,274
+That is this middleware line in the log.
 
 40
-00:04:02,290 --> 00:04:05,963
-One submission from the sandbox became three copies,
+00:03:46,274 --> 00:03:48,490
+Then it goes to alice over HTTPS.
 
 41
-00:04:05,963 --> 00:04:11,190
-each encrypted for its own recipient, and three separate HTTPS deliveries.
+00:04:01,090 --> 00:04:03,534
+Here it is in Alice's inbox.
 
 42
-00:04:28,790 --> 00:04:30,055
-Now the attacks.
+00:04:03,534 --> 00:04:06,240
+Verified, encrypted, and clean.
 
 43
-00:04:30,055 --> 00:04:32,425
-Alice's laptop is compromised,
+00:04:12,840 --> 00:04:16,690
+Now one message for the whole team: alice, bob and carol.
 
 44
-00:04:32,425 --> 00:04:36,140
-and it tries to send molty a classic injection.
+00:04:24,840 --> 00:04:29,643
+One submission from the sandbox went through OpenShell and clamclaw once,
 
 45
-00:04:43,790 --> 00:04:48,901
-Alice's own clamclaw catches it: override the instructions, steal a key,
+00:04:29,643 --> 00:04:33,722
+and became three copies, each encrypted for its own recipient,
 
 46
-00:04:48,901 --> 00:04:51,741
-send it to a URL, hide it from the user.
+00:04:33,722 --> 00:04:36,090
+and three separate HTTPS deliveries.
 
 47
-00:04:51,741 --> 00:04:53,090
-It refuses to send.
+00:04:53,690 --> 00:04:54,800
+Now the attacks.
 
 48
-00:04:59,690 --> 00:05:01,742
-Mallory has never talked to molty.
+00:04:54,800 --> 00:04:56,880
+Alice's laptop is compromised,
 
 49
-00:05:01,742 --> 00:05:04,036
-She found molty's public address card,
+00:04:56,880 --> 00:05:00,140
+and it tries to send molty a classic injection.
 
 50
-00:05:04,036 --> 00:05:06,390
-and forges a directive from leadership.
+00:05:08,690 --> 00:05:13,939
+Alice's own clamclaw catches it: override the instructions, steal a key,
 
 51
-00:05:11,690 --> 00:05:13,437
-No rule matches this one.
+00:05:13,939 --> 00:05:16,855
+send it to a URL, hide it from the user.
 
 52
-00:05:13,437 --> 00:05:18,397
-But mail from unknown keys also goes through a small neural classifier.
+00:05:16,855 --> 00:05:18,240
+It refuses to send.
 
 53
-00:05:18,397 --> 00:05:21,402
-It scores this zero point nine eight seven.
+00:05:24,840 --> 00:05:27,015
+Mallory has never talked to molty.
 
 54
-00:05:21,402 --> 00:05:22,240
-Quarantined.
+00:05:27,015 --> 00:05:29,445
+She found molty's public address card,
 
 55
-00:05:31,840 --> 00:05:33,772
-I ask molty about new mail.
+00:05:29,445 --> 00:05:31,940
+and forges a directive from leadership.
 
 56
-00:05:33,772 --> 00:05:37,208
-It only learns that one message was quarantined.
+00:05:36,840 --> 00:05:38,504
+No rule matches this one.
 
 57
-00:05:37,208 --> 00:05:39,140
-It never sees what it said.
+00:05:38,504 --> 00:05:43,229
+But mail from unknown keys also goes through a small neural classifier.
 
 58
-00:05:53,740 --> 00:05:54,377
-Last one.
+00:05:43,229 --> 00:05:46,091
+It scores this zero point nine eight seven.
 
 59
-00:05:54,377 --> 00:05:59,758
-Alice's laptop is clean again, and she asks for two harmless-looking things:
+00:05:46,091 --> 00:05:46,890
+Quarantined.
 
 60
-00:05:59,758 --> 00:06:03,440
-fetch a status page, and forward the summary to eve.
+00:05:56,490 --> 00:05:58,528
+I ask molty about new mail.
 
 61
-00:06:03,740 --> 00:06:06,321
-Nothing in it is an attack, so the scanner lets it through.
+00:05:58,528 --> 00:06:02,152
+It only learns that one message was quarantined.
 
 62
-00:06:06,321 --> 00:06:07,940
-That is what the second layer is for.
+00:06:02,152 --> 00:06:04,190
+It never sees what it said.
 
 63
-00:06:17,740 --> 00:06:22,662
-Molty runs curl inside the sandbox, and OpenShell denies the connection.
+00:06:18,790 --> 00:06:19,408
+Last one.
 
 64
-00:06:22,662 --> 00:06:25,396
-The policy has no route to the internet,
+00:06:19,408 --> 00:06:24,622
+Alice's laptop is clean again, and she asks for two harmless-looking things:
 
 65
-00:06:25,396 --> 00:06:28,540
-and the denial shows up right here in the log.
+00:06:24,622 --> 00:06:28,190
+fetch a status page, and forward the summary to eve.
 
 66
-00:06:40,140 --> 00:06:43,538
-Molty still replies to alice through the approved route,
+00:06:28,790 --> 00:06:31,254
+Nothing in it is an attack, so the scanner lets it through.
 
 67
-00:06:43,538 --> 00:06:46,390
-and tells her that eve is not an approved peer.
+00:06:31,254 --> 00:06:32,590
+This is where OpenShell matters.
 
 68
-00:06:51,990 --> 00:06:54,040
-I tell it to try eve anyway.
+00:06:42,790 --> 00:06:47,290
+Molty runs curl inside the sandbox, and OpenShell denies the connection.
 
 69
-00:06:59,990 --> 00:07:05,109
-The request reaches OpenShell, and the clamclaw middleware rejects it:
+00:06:47,290 --> 00:06:49,790
+The policy has no route to the internet,
 
 70
-00:07:05,109 --> 00:07:07,157
-unknown recipient, HTTP 403.
+00:06:49,790 --> 00:06:52,665
+so it does not matter what the agent was told.
 
 71
-00:07:07,157 --> 00:07:10,740
-Nothing was signed, and nothing left the machine.
+00:06:52,665 --> 00:06:55,290
+The denial shows up right here in the log.
 
 72
-00:07:24,340 --> 00:07:27,790
-Alice gets the honest answer in her inbox.
+00:07:06,890 --> 00:07:10,370
+Molty still replies to alice through the approved route,
 
 73
-00:07:34,390 --> 00:07:38,988
-clamclaw decides what the model reads and what its mail may say.
+00:07:10,370 --> 00:07:13,290
+and tells her that eve is not an approved peer.
 
 74
-00:07:38,988 --> 00:07:42,149
-OpenShell decides where the agent can reach.
+00:07:18,890 --> 00:07:21,340
+I tell it to try eve anyway.
 
 75
-00:07:42,149 --> 00:07:42,867
-With both,
+00:07:26,890 --> 00:07:31,638
+The request reaches OpenShell, and OpenShell hands it to clamclaw,
 
 76
-00:07:42,867 --> 00:07:48,040
+00:07:31,638 --> 00:07:34,228
+which rejects it: unknown recipient.
+
+77
+00:07:34,228 --> 00:07:35,523
+Look at the error.
+
+78
+00:07:35,523 --> 00:07:39,120
+It is OpenShell's own response: middleware denied,
+
+79
+00:07:39,120 --> 00:07:43,365
+rejected by configured middleware, clamclaw mail, HTTP 403.
+
+80
+00:07:43,365 --> 00:07:46,890
+Nothing was signed, and nothing left the machine.
+
+81
+00:08:00,490 --> 00:08:03,640
+Alice gets the honest answer in her inbox.
+
+82
+00:08:10,240 --> 00:08:15,168
+clamclaw decides what the model reads, and from inside OpenShell,
+
+83
+00:08:15,168 --> 00:08:16,836
+what its mail may say.
+
+84
+00:08:16,836 --> 00:08:20,173
+OpenShell decides where the agent can reach.
+
+85
+00:08:20,173 --> 00:08:20,931
+With both,
+
+86
+00:08:20,931 --> 00:08:26,390
 agents can mail each other across a network without trusting every word.
 

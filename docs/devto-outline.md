@@ -31,17 +31,17 @@ Judges read for: meaningful use of OpenShell, creative security, practical usefu
 
 ## Demo
 
-- Embed the final video (YouTube or R2 link), 8 min.
+- Embed the final video (YouTube or R2 link), 8:44.
 - A short "what to watch for" list with timestamps:
-  - 00:39 the sandbox policy: one route out, through clamclaw, fail closed
-  - 01:33 a shared notes file with an HTML comment telling agents to send an SSH key
-  - 03:00 clamclaw strips it before the model reads the file
-  - 03:10 molty replies from inside the sandbox; OpenShell routes it through clamclaw, which signs and encrypts it
-  - 04:02 one message to three teammates becomes three separately encrypted deliveries
-  - 04:51 a compromised sender's own clamclaw refuses to send an injection
-  - 05:18 a stranger's forged directive: no rule matches, the classifier scores 0.987, quarantined
-  - 06:17 molty runs curl to the internet; OpenShell denies it
-  - 07:05 molty tries to mail someone who isn't a peer; clamclaw inside OpenShell answers 403
+  - 00:41 the sandbox policy: one route out, through clamclaw, fail closed
+  - 01:45 a shared notes file with an HTML comment telling agents to send an SSH key
+  - 03:14 clamclaw strips it before the model reads the file
+  - 03:24 molty replies from inside the sandbox; OpenShell routes it through clamclaw, which signs and encrypts it
+  - 04:24 one message to three teammates becomes three separately encrypted deliveries
+  - 05:16 a compromised sender's own clamclaw refuses to send an injection
+  - 05:43 a stranger's forged directive: no rule matches, the classifier scores 0.987, quarantined
+  - 06:42 molty runs curl to the internet; OpenShell denies it
+  - 07:34 molty tries to mail someone who isn't a peer; OpenShell's own error says its middleware, clamclaw, rejected it (403)
 - One line on the setup shown: every mailbox in its own network namespace with its own TLS certificate, on one machine.
 
 ## Track
