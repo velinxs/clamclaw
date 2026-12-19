@@ -13,6 +13,7 @@ import type { AddressInfo } from "node:net";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { prepareMailStorage, publishFile } from "./storage.ts";
+import type { Incidents } from "../incidents.ts";
 import { addressCard, cardFingerprint } from "./config.ts";
 import type { Engine, Report } from "../engine.ts";
 import { decryptMessage, fingerprint, loadKeys, messageId, verifyMessage, type Keys, type SignedMessage } from "./wire.ts";
@@ -32,6 +33,8 @@ export type PostmasterOptions = {
   publicUrl?: string;
   /** One line per accepted message, for the operator's log. */
   log?: (line: string) => void;
+  /** Admin incident log for quarantined mail. */
+  incidents?: Incidents;
 };
 
 export const MAX_MAIL = 1024 * 1024;
@@ -171,6 +174,7 @@ export async function startPostmaster(opts: PostmasterOptions) {
       } else {
         publishFile(dirs.quarantine, `${id}.json`, JSON.stringify({ message: m, report }, null, 2));
         opts.log?.(`mail from ${sender}: ${report.verdict.toUpperCase()}${why ? ` [${why}]` : ""}${score}, quarantined`);
+        await opts.incidents?.record({ source: "mail_in", via: "postmaster", report, text, claw: opts.name, from: peer ? peer.name : `unknown-${fingerprint(m.publicKey)}`, to: [opts.name] });
       }
       // The host-only receipt survives restart and is written only after the
       // destination is successfully materialized, so failed writes can retry.

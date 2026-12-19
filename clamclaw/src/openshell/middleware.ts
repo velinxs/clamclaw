@@ -6,6 +6,7 @@ import type { Engine } from '../engine.ts';
 import { parseBatch, prepareBatch, SUBMISSION_PORT } from '../mail/queue.ts';
 import type { Peer } from '../mail/postmaster.ts';
 import { type Keys } from '../mail/wire.ts';
+import type { Incidents } from '../incidents.ts';
 
 export const MAX_PAYLOAD = 2 * 1024 * 1024;
 const CONTRACT = 'openshell.supervisor-middleware.contract';
@@ -27,7 +28,7 @@ interface Preflight {
 }
 interface HookEvent { preflight?: Preflight; begin?: object; whole_body?: { data?: Buffer; trailers?: Header[] }; session_end?: object }
 interface Metadata { protocol_version?: { major: number }; supported_capabilities?: string[]; required_capabilities?: string[] }
-interface Options { getPeers?: () => Peer[]; sandboxId?: string; engine: Engine; name: string; keys: Keys; peers: Peer[]; archiveSent?: boolean; submissionPort?: number; auth?: ExtensionAuth; log?: (line: string) => void }
+interface Options { getPeers?: () => Peer[]; sandboxId?: string; engine: Engine; name: string; keys: Keys; peers: Peer[]; archiveSent?: boolean; submissionPort?: number; auth?: ExtensionAuth; log?: (line: string) => void; incidents?: Incidents }
 
 function isSubmission(target: Target | undefined, port: number): boolean {
   return !!target && target.scheme === 'http' && target.host.toLowerCase() === 'host.openshell.internal' && target.port === port && target.method === 'POST' && target.path === '/submit' && !target.query;
@@ -94,7 +95,10 @@ export function createMailMiddleware(options: Options): grpc.Server {
             const peers = options.getPeers?.() ?? options.peers;
             if (batch.to.some(name => !peers.some(peer => peer.name === name && peer.endpoint))) return deny('unknown_recipient');
             const report = await options.engine.scanText(batch.message);
-            if (report.verdict !== 'clean') return deny('clamclaw_' + report.verdict);
+            if (report.verdict !== 'clean') {
+              await options.incidents?.record({ source: 'mail_out', via: 'openshell_middleware', report, text: batch.message, claw: options.name, from: options.name, to: batch.to });
+              return deny('clamclaw_' + report.verdict);
+            }
             const entries = await prepareBatch(batch, options.name, options.keys, peers, options.archiveSent);
             const replacement = Buffer.from(JSON.stringify(entries));
             if (replacement.length > cap) return deny('mail_over_limit');

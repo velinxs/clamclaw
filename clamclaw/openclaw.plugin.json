@@ -32,9 +32,6 @@
           "enabled": {
             "type": "boolean"
           },
-          "name": {
-            "type": "string"
-          },
           "port": {
             "type": "integer",
             "minimum": 0,
@@ -46,39 +43,9 @@
           "storeDir": {
             "type": "string"
           },
-          "peers": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "name",
-                "publicKey",
-                "encryptionKey"
-              ],
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "publicKey": {
-                  "type": "string"
-                },
-                "encryptionKey": {
-                  "type": "string"
-                },
-                "endpoint": {
-                  "type": "string"
-                },
-                "trusted": {
-                  "type": "boolean"
-                }
-              }
-            }
-          },
           "transport": {
             "type": "string",
             "enum": [
-              "outbox",
               "openshell"
             ]
           },

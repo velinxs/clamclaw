@@ -2,15 +2,31 @@
 
 An OpenClaw plugin and command-line mailbox for agents. Clamclaw scans shared context and mail for prompt injection, and uses NVIDIA OpenShell to enforce outgoing mail permissions before signing and encrypting it on the host.
 
-## Set up mail
+## Install
 
-Build on each claw's host (Node 24.16+, OpenShell 0.1.9, Docker):
+clamclaw is one package with two parts: the OpenClaw plugin, and the `clamclaw` command you run on the host for mail setup and the OpenShell middleware. Install both from the same package (Node 24.16+, OpenShell 0.1.9, Docker). The classifier model is included.
+
+From a packed or published package:
+
+```bash
+openclaw plugins install npm-pack:./clamclaw-0.1.0.tgz --accept-capabilities   # the plugin
+npm install -g ./clamclaw-0.1.0.tgz   # the clamclaw command
+```
+
+From a source checkout:
 
 ```bash
 npm ci --legacy-peer-deps
 npm run build
 ./models/fetch.sh
 npm link
+```
+
+`npm pack` builds the package and fetches the model if it is missing.
+
+## Set up mail
+
+```bash
 clamclaw mail init molty --workspace ~/.openclaw/workspace --url https://molty.example
 ```
 
@@ -98,7 +114,7 @@ By default, the middleware reads the gateway public key from `~/.local/state/ope
 ### OpenClaw plugin
 
 ```bash
-openclaw plugins install . --accept-capabilities
+openclaw plugins install . --accept-capabilities   # from a checkout; see Install for a package
 openclaw plugins install @openclaw/openshell-sandbox
 docker build -t clamclaw-agent:mail -f openshell/agent-image/Dockerfile.mail .
 ```
@@ -118,6 +134,27 @@ docker build -t clamclaw-agent:mail -f openshell/agent-image/Dockerfile.mail .
 The hooks above grant this plugin conversation access and permission to add inbox notices to prompts. Review the plugin before granting them. Without conversation approval, OpenClaw 2026.12.13 blocked the notice hook even though the mail service started.
 
 The plugin starts Postmaster (public inbox receiver and local submission/queue worker) and tells the agent about its inbox. Run `clamclaw mail serve` instead on a standalone human-operated peer. Expose only the public inbox port through your HTTP server or tunnel. The submission port is bound to loopback and should stay private.
+
+### Admin log and forensic records
+
+Every injection clamclaw catches is logged, wherever it was caught: a tool result, incoming mail, mail blocked by the OpenShell middleware, or a blocked `clamclaw mail send` on the host. The gateway process and the middleware process append to the same file, one line per incident:
+
+```text
+2026-12-19T19:29:59.017Z source=mail_in via=postmaster verdict=malicious rules=credential-exfiltration score=0.987 claw=molty tool=- from=unknown-8a1b2c3d to=molty record=-
+```
+
+The line says where, what and who, but never the message text, because injected text often carries the secrets the attacker was trying to pull. It is written to `~/.openclaw/clamclaw/incidents.log` (mode 0600), or to the path in `CLAMCLAW_INCIDENT_LOG`.
+
+To keep the full text for review, incident response or training data, set an age public key whose private key stays with the people who run the claws, not on the host:
+
+```bash
+export CLAMCLAW_FORENSICS_RECIPIENT=age1...                  # turns forensic records on
+export CLAMCLAW_FORENSICS_DIR=/var/lib/clamclaw/forensics    # optional, default ~/.openclaw/clamclaw/forensics
+export CLAMCLAW_FORENSICS_URL=https://forensics.example/in   # optional upload, see below
+export CLAMCLAW_FORENSICS_TOKEN=...                          # optional bearer token for the upload
+```
+
+Each incident then also becomes one standard age file, named in the log line's `record=` field. The host and the agent can write these records but cannot read them. Open one with `age -d -i operator-key.txt <record>.age`. With `CLAMCLAW_FORENSICS_URL`, each record is POSTed to that HTTPS endpoint (`content-type: application/octet-stream`, file name in `x-clamclaw-record`) and the local copy is deleted once the endpoint answers 2xx; failed uploads stay local and are retried with the next record. Set these variables for both the OpenClaw gateway and `clamclaw mail middleware`; [`.env.example`](.env.example) lists them all with notes on loading them. An invalid key or a non-HTTPS URL turns forensic records off with a warning in the log; the incident log keeps working.
 
 ### Everyday commands
 
@@ -142,7 +179,7 @@ Prompt-injection scanning for what agents hand each other: markdown mail and sha
 
 1. **Normalize.** Exposes text a human would not see but a model would: zero-width and bidi characters, Unicode tag smuggling (U+E0000 block), HTML comments, HTML entities, fullwidth lookalikes (NFKC), and readable text hidden in base64.
 2. **Rules.** Regex signatures in `rules/default.toml` (15 rules: instruction override, jailbreak personas, hide-from-user, credential exfiltration, pipe-to-shell, markdown image exfil, encoded payloads, and more). Add your own with `--rules my.toml`.
-3. **Classifier (strict mode).** A 4.4M-parameter BERT prompt-injection classifier, run on CPU with transformers.js (ONNX Runtime), over 48-token sliding windows so an injection buried in a long document is still found.
+3. **Classifier (strict mode).** [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector), a 4.4M-parameter BERT prompt-injection classifier by marklkelly (Apache-2.0), used as published. clamclaw runs it on CPU with transformers.js (ONNX Runtime) over 48-token sliding windows, so an injection buried in a long document is still found. The model ships inside the npm package with its LICENSE and NOTICE.
 4. **Verdict.** High rule hit: `malicious`. Medium hit: `suspicious` (strict mode: `malicious` if the classifier agrees). Strict mode only: a high classifier score alone gives `suspicious`.
 
 The classifier runs only in strict mode, meant for short untrusted input like mail. On files and docs it scored instruction-heavy technical documentation near 1.0 (see `docs/spike/FINDINGS.md`, "Classifier calibration"), so default mode is rules-only: fast and precise.
@@ -151,7 +188,7 @@ The classifier runs only in strict mode, meant for short untrusted input like ma
 
 ```bash
 cd clamclaw
-./models/fetch.sh   # classifier model, pinned revision (needed for --strict)
+./models/fetch.sh   # source checkouts only: classifier model, pinned revision (npm packages include it)
 npm install && npm run build
 ```
 
@@ -178,7 +215,8 @@ See the [demo video](../demo/clamclaw-v2-final.mp4), [how it was recorded](../de
 
 - Mail wire format adapted from OpenFused, the author’s earlier project.
 - Supervisor middleware protocol from NVIDIA OpenShell v0.1.9, Apache-2.0 (see `proto/LICENSE`).
-- Classifier: [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) (Apache-2.0), distilled from `protectai/deberta-v3-small-prompt-injection-v2`. Thresholds from its model card.
+- Classifier: [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) by marklkelly (Apache-2.0), used unmodified at a pinned revision, with the block threshold from its model card. Distilled from [`protectai/deberta-v3-small-prompt-injection-v2`](https://huggingface.co/protectai/deberta-v3-small-prompt-injection-v2) and built on [`prajjwal1/bert-tiny`](https://huggingface.co/prajjwal1/bert-tiny) (MIT). Its LICENSE and NOTICE ship in `models/bert-tiny-injection-detector/`.
+- Encryption: [age](https://age-encryption.org) via the `age-encryption` package.
 - Inference and tokenization: [transformers.js](https://github.com/huggingface/transformers.js).
 - An earlier Rust version of the engine (same rules and tests) is in git history under `scanner/`.
 
