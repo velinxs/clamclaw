@@ -41,6 +41,8 @@ Incoming mail never touches the sandbox network. The host mail server checks the
 | Agent tries `curl` to the internet, or any route besides mail submission | OpenShell policy: connection denied |
 | Sandbox tries to read or copy the signing keys | Keys are never in the sandbox: they live on the host, outside the workspace |
 
+Every catch above that comes from the scanner is written to an admin incident log on the host. Optionally, the full text of each one is also saved encrypted to an operator's key, locally or uploaded to an HTTPS endpoint, for review or training data. See [admin log and forensic records](clamclaw/README.md#admin-log-and-forensic-records).
+
 ## Keys and trust
 
 - Each claw's keys are created by `clamclaw mail init` on its host, in a store outside the agent workspace, with owner-only permissions. The agent never signs anything itself. Its host signs on its behalf after the scan, the way a mail server signs outgoing mail.

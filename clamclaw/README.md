@@ -135,6 +135,27 @@ The hooks above grant this plugin conversation access and permission to add inbo
 
 The plugin starts Postmaster (public inbox receiver and local submission/queue worker) and tells the agent about its inbox. Run `clamclaw mail serve` instead on a standalone human-operated peer. Expose only the public inbox port through your HTTP server or tunnel. The submission port is bound to loopback and should stay private.
 
+### Admin log and forensic records
+
+Every injection clamclaw catches is logged, wherever it was caught: a tool result, incoming mail, mail blocked by the OpenShell middleware, or a blocked `clamclaw mail send` on the host. The gateway process and the middleware process append to the same file, one line per incident:
+
+```text
+2026-12-19T19:29:59.017Z source=mail_in via=postmaster verdict=malicious rules=credential-exfiltration score=0.987 claw=molty tool=- from=unknown-8a1b2c3d to=molty record=-
+```
+
+The line says where, what and who, but never the message text, because injected text often carries the secrets the attacker was trying to pull. It is written to `~/.openclaw/clamclaw/incidents.log` (mode 0600), or to the path in `CLAMCLAW_INCIDENT_LOG`.
+
+To keep the full text for review, incident response or training data, set an age public key whose private key stays with the people who run the claws, not on the host:
+
+```bash
+export CLAMCLAW_FORENSICS_RECIPIENT=age1...                  # turns forensic records on
+export CLAMCLAW_FORENSICS_DIR=/var/lib/clamclaw/forensics    # optional, default ~/.openclaw/clamclaw/forensics
+export CLAMCLAW_FORENSICS_URL=https://forensics.example/in   # optional upload, see below
+export CLAMCLAW_FORENSICS_TOKEN=...                          # optional bearer token for the upload
+```
+
+Each incident then also becomes one standard age file, named in the log line's `record=` field. The host and the agent can write these records but cannot read them. Open one with `age -d -i operator-key.txt <record>.age`. With `CLAMCLAW_FORENSICS_URL`, each record is POSTed to that HTTPS endpoint (`content-type: application/octet-stream`, file name in `x-clamclaw-record`) and the local copy is deleted once the endpoint answers 2xx; failed uploads stay local and are retried with the next record. Set these variables for both the OpenClaw gateway and `clamclaw mail middleware`. An invalid key or a non-HTTPS URL turns forensic records off with a warning in the log; the incident log keeps working.
+
 ### Everyday commands
 
 ```bash

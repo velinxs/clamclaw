@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Engine } from "../src/engine.ts";
 import { RuleSet } from "../src/rules.ts";
 import { startPostmaster } from "../src/mail/postmaster.ts";
+import { incidentsFromEnv } from "../src/incidents.ts";
 import { sign } from "node:crypto";
 import { haveModel, MODEL_DIR } from "./fixtures.ts";
 import { generateKeys, loadKeys, signAndEncrypt, signMessage, signaturePayload, refreshMessage, type SignedMessage } from "../src/mail/wire.ts";
@@ -27,6 +28,7 @@ async function setup() {
     bind: "127.0.0.1",
     engine: new Engine({ rules: RuleSet.defaultRules(), modelDir: haveModel ? MODEL_DIR : undefined }),
     peers: [{ name: "alice", publicKey: alice.publicKey, encryptionKey: alice.encryptionKey, trusted: true }],
+    incidents: incidentsFromEnv(store, () => {}, {}),
   };
   let pm = await startPostmaster(opts);
   const restart = async () => { await pm.close(); pm = await startPostmaster(opts); return pm; };
@@ -96,6 +98,9 @@ test("postmaster", async (t) => {
     assert.equal((await s.post(m)).status, 201);
     assert.equal(s.inbox().length, before);
     assert.ok(s.quarantine().some((f) => f.endsWith(".json")));
+    const log = readFileSync(join(s.store, "incidents.log"), "utf8");
+    assert.match(log, /source=mail_in via=postmaster verdict=malicious .*claw=molty .*from=alice to=molty/);
+    assert.doesNotMatch(log, /id_rsa/);
   });
 
   await t.test("unknown key claiming a trusted name is untrusted", async () => {

@@ -13,6 +13,7 @@ import { extensionAuth } from '../openshell/auth.ts';
 import { mailPolicy, startMailMiddleware } from '../openshell/middleware.ts';
 import { ldapCardValue, syncDirectory } from './directory.ts';
 import { enqueue, listQueue, prepareBatch, startSubmission, type DeliveryReceipt, type QueuedMail } from './queue.ts';
+import { incidentsFromEnv } from '../incidents.ts';
 
 const HELP = `clamclaw mail init <name> [--archive-sent] [--known-only] [--url <public-url>]
 clamclaw mail card [--url https://your-mailbox.example] [--ldap]
@@ -112,7 +113,10 @@ export async function mail(argv: string[]): Promise<number> {
   if (command === 'send' && arg) {
     const batch = { to: recipients(arg), message: readMailText(file) };
     const report = await engine.scanText(batch.message);
-    if (report.verdict !== 'clean') throw new Error(`mail blocked: ${report.verdict}`);
+    if (report.verdict !== 'clean') {
+      await incidentsFromEnv(store, console.error).record({ source: 'mail_out', via: 'host_send', report, text: batch.message, claw: config.name, from: config.name, to: batch.to });
+      throw new Error(`mail blocked: ${report.verdict}`);
+    }
     const entries = await prepareBatch(batch, config.name, keys, config.peers, config.archiveSent);
     console.log(JSON.stringify({ status: 'queued', messages: enqueue(store, entries, config.name, keys, config.peers) }));
     return 0;
@@ -125,10 +129,10 @@ export async function mail(argv: string[]): Promise<number> {
       if (command === 'middleware') {
         const auth = values['insecure-local'] ? undefined : openShellAuth();
         if (values['sandbox-id'] && !auth) throw new Error('sandbox identity binding requires authenticated OpenShell');
-        middleware = await startMailMiddleware({ ...config, keys, engine, auth, sandboxId: values['sandbox-id'], getPeers: () => readConfig(store).peers, log: console.log }, Number(values['middleware-port']));
+        middleware = await startMailMiddleware({ ...config, keys, engine, auth, incidents: incidentsFromEnv(store, console.error), sandboxId: values['sandbox-id'], getPeers: () => readConfig(store).peers, log: console.log }, Number(values['middleware-port']));
         console.log(`clamclaw OpenShell middleware: 127.0.0.1:${middleware.port}`);
       } else {
-        postmaster = await startPostmaster({ ...config, getPeers: () => readConfig(store).peers, storeDir: store, port: Number(values.port), bind: values.bind!, engine, log: console.log });
+        postmaster = await startPostmaster({ ...config, getPeers: () => readConfig(store).peers, storeDir: store, incidents: incidentsFromEnv(store, console.error), port: Number(values.port), bind: values.bind!, engine, log: console.log });
         submission = await startSubmission(store, keys);
         console.log(`clamclaw inbox: ${values.bind}:${postmaster.port}; local submission: 127.0.0.1:${submission.port}`);
       }

@@ -19,6 +19,7 @@ import { startSubmission } from "./mail/queue.ts";
 import { readConfig } from "./mail/config.ts";
 import { processOutbox } from "./mail/outbox.ts";
 import { generateKeys, loadKeys, type Keys } from "./mail/wire.ts";
+import { incidentsFromEnv } from "./incidents.ts";
 
 export type ClamclawConfig = {
   workspaceDir?: string;
@@ -49,6 +50,7 @@ export function registerClamclaw(api: PluginApiLike): void {
   if (mailConfig) { pm.name = mailConfig.name; pm.peers = mailConfig.peers; }
   const hasModel = existsSync(join(DEFAULT_MODEL_DIR, "onnx", "model.onnx"));
   const engine = new Engine({ rules: RuleSet.defaultRules(), modelDir: hasModel ? DEFAULT_MODEL_DIR : undefined });
+  const incidents = incidentsFromEnv(storeDir, (line) => api.logger.warn(line));
   let workspaceDir = mailConfig?.workspaceDir ?? cfg.workspaceDir ?? join(homedir(), ".openclaw", "workspace");
   let keys: Keys | undefined;
   let close: (() => Promise<void>) | undefined;
@@ -67,6 +69,10 @@ export function registerClamclaw(api: PluginApiLike): void {
       }
       const r = await engine.scanText(part.text);
       const ids = [...new Set(r.hits.map((h) => h.rule_id))].join(", ");
+      if (r.verdict !== "clean") {
+        api.logger.warn(`clamclaw: ${r.verdict} content in ${event.toolName} output (${ids || "classifier"}), logged to ${incidents.logFile}`);
+        await incidents.record({ source: "tool_result", via: "tool_middleware", report: r, text: part.text, tool: event.toolName, claw: pm.name });
+      }
       if (r.verdict === "malicious") {
         changed = true;
         // If the attack sits in text a human would never see (HTML comments,
@@ -156,6 +162,7 @@ export function registerClamclaw(api: PluginApiLike): void {
         knownOnly: mailConfig?.knownOnly,
         publicUrl: mailConfig?.publicUrl,
         log: (line) => api.logger.info(`clamclaw postmaster: ${line}`),
+        incidents,
       });
       close = s.close;
       if (nativeMail) {
