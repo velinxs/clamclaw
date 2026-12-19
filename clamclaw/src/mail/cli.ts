@@ -108,7 +108,7 @@ export async function mail(argv: string[]): Promise<number> {
     } else for (const r of receipts) console.log(`${r.id} ${r.peer} ${r.timestamp} ${r.archive ? 'archived' : 'receipt only'}`);
     return 0;
   }
-  const modelDir = process.env.CLAMCLAW_MODEL_DIR ?? fileURLToPath(new URL('../../models/bert-tiny-injection-detector', import.meta.url));
+  const modelDir = process.env.CLAMCLAW_MODEL_DIR || fileURLToPath(new URL('../../models/bert-tiny-injection-detector', import.meta.url));
   const engine = new Engine({ rules: RuleSet.defaultRules(), modelDir: existsSync(join(modelDir, 'onnx', 'model.onnx')) ? modelDir : undefined });
   if (command === 'send' && arg) {
     const batch = { to: recipients(arg), message: readMailText(file) };

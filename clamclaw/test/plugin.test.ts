@@ -50,14 +50,15 @@ test("postmaster off without config: hooks are quiet, service starts nothing", a
   const reg = fakeApi({});
   await reg.service.start({});
   assert.equal(reg.hooks.before_prompt_build({}, {}), undefined);
-  assert.equal(await reg.hooks.after_tool_call({}, {}), undefined);
+  assert.equal(reg.hooks.after_tool_call, undefined, "no outbox hook: mail only leaves through OpenShell");
   await reg.service.stop();
 });
 
 test("mail notice appears once per change", async () => {
   const ws = mkdtempSync(join(tmpdir(), "clamclaw-ws-"));
   const store = mkdtempSync(join(tmpdir(), "clamclaw-store-"));
-  const reg = fakeApi({ workspaceDir: ws, postmaster: { enabled: true, name: "molty", port: 0, storeDir: store, peers: [] } });
+  await initMail(store, "molty", ws);
+  const reg = fakeApi({ postmaster: { enabled: true, port: 0, submissionPort: 0, storeDir: store } });
   await reg.service.start({});
   try {
     const quiet = reg.hooks.before_prompt_build({}, {});
@@ -75,20 +76,21 @@ test("mail notice appears once per change", async () => {
 });
 
 
-test("OpenShell transport uses the host mailbox and never sends via the outbox hook", async t => {
+test("mail instructions point the agent at the sandbox send command", async t => {
   const root = mkdtempSync(join(tmpdir(), "clamclaw-native-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const store = join(root, "store");
-  const workspace = join(root, "workspace");
-  await initMail(store, "molty", workspace);
-  mkdirSync(join(workspace, "outbox"), { recursive: true });
-  const file = join(workspace, "outbox", "message.md");
-  writeFileSync(file, "---\nto: alice\n---\nhi");
+  await initMail(store, "molty", join(root, "workspace"));
   const reg = fakeApi({ postmaster: { enabled: true, transport: "openshell", port: 0, submissionPort: 0, storeDir: store } });
   await reg.service.start({});
   try {
-    assert.match(reg.hooks.before_prompt_build({}, {}).appendSystemContext, /clamclaw mail send --sandbox/);
-    await reg.hooks.after_tool_call({}, {});
-    assert.ok(existsSync(file));
+    const howTo = reg.hooks.before_prompt_build({}, {}).appendSystemContext;
+    assert.match(howTo, /clamclaw mail send --sandbox/);
+    assert.doesNotMatch(howTo, /outbox/);
   } finally { await reg.service.stop(); }
+});
+
+test("mail enabled without a mailbox fails with the init command", () => {
+  const store = mkdtempSync(join(tmpdir(), "clamclaw-empty-"));
+  assert.throws(() => fakeApi({ postmaster: { enabled: true, storeDir: store } }), /clamclaw mail init/);
 });

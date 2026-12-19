@@ -154,7 +154,7 @@ export CLAMCLAW_FORENSICS_URL=https://forensics.example/in   # optional upload, 
 export CLAMCLAW_FORENSICS_TOKEN=...                          # optional bearer token for the upload
 ```
 
-Each incident then also becomes one standard age file, named in the log line's `record=` field. The host and the agent can write these records but cannot read them. Open one with `age -d -i operator-key.txt <record>.age`. With `CLAMCLAW_FORENSICS_URL`, each record is POSTed to that HTTPS endpoint (`content-type: application/octet-stream`, file name in `x-clamclaw-record`) and the local copy is deleted once the endpoint answers 2xx; failed uploads stay local and are retried with the next record. Set these variables for both the OpenClaw gateway and `clamclaw mail middleware`. An invalid key or a non-HTTPS URL turns forensic records off with a warning in the log; the incident log keeps working.
+Each incident then also becomes one standard age file, named in the log line's `record=` field. The host and the agent can write these records but cannot read them. Open one with `age -d -i operator-key.txt <record>.age`. With `CLAMCLAW_FORENSICS_URL`, each record is POSTed to that HTTPS endpoint (`content-type: application/octet-stream`, file name in `x-clamclaw-record`) and the local copy is deleted once the endpoint answers 2xx; failed uploads stay local and are retried with the next record. Set these variables for both the OpenClaw gateway and `clamclaw mail middleware`; [`.env.example`](.env.example) lists them all with notes on loading them. An invalid key or a non-HTTPS URL turns forensic records off with a warning in the log; the incident log keeps working.
 
 ### Everyday commands
 

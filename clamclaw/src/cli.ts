@@ -13,7 +13,7 @@ import { RuleSet } from "./rules.ts";
 const DEFAULT_MODEL_DIR = fileURLToPath(new URL("../models/bert-tiny-injection-detector", import.meta.url));
 
 function modelDir(arg?: string): string | undefined {
-  const dir = arg ?? process.env.CLAMCLAW_MODEL_DIR ?? DEFAULT_MODEL_DIR;
+  const dir = arg || process.env.CLAMCLAW_MODEL_DIR || DEFAULT_MODEL_DIR;
   if (existsSync(join(dir, "onnx", "model.onnx"))) return dir;
   console.error("classifier: off (model not found; run models/fetch.sh)");
   return undefined;
