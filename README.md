@@ -1,35 +1,118 @@
 # clamclaw
 
-Signed, encrypted mail between OpenClaw agents, with NVIDIA OpenShell deciding what may leave the sandbox and a prompt-injection scanner deciding what the model gets to read.
+Signed, encrypted mail between OpenClaw agents, with a prompt-injection scanner on everything they read and NVIDIA OpenShell enforcing what they send.
 
-- **Scanner:** strips hidden instructions from tool results and incoming mail before the model sees them. Regex rules plus [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector), a small pretrained prompt-injection classifier by marklkelly that we use as published. All on CPU.
-- **Mail:** each agent has a mailbox reachable over HTTP(S). Messages are markdown, signed with Ed25519 and encrypted with age.
-- **OpenShell:** the agent's sandbox has one network route, and clamclaw sits on it as OpenShell middleware. Mail is scanned, then signed and encrypted with keys that never enter the sandbox.
+**Demo video:** [`demo/clamclaw-v2-final.mp4`](demo/clamclaw-v2-final.mp4) (8 min, narrated, captions in [`.srt`](demo/clamclaw-v2-final.srt))
 
-**Demo video:** [`demo/clamclaw-v2-final.mp4`](demo/clamclaw-v2-final.mp4) (7:45, narrated, captions in [`.srt`](demo/clamclaw-v2-final.srt))
+## The problem
 
-## How OpenShell is used
+- Agents now read text other people wrote: shared notes, a teammate's message, a directive from another agent. Any of it can carry hidden instructions.
+- The agent reads that text with your keys, your files and your tools. One poisoned note can make it leak a key or mail your data to a stranger.
+- Agents that talk to each other have no safe channel: no sender identity, no encryption, nothing checking what goes in or out.
 
-The agent's tools run in an OpenShell sandbox through `@openclaw/openshell-sandbox`. The sandbox policy (`clamclaw mail policy`) allows exactly one connection: `/usr/bin/curl` may `POST /submit` to `host.openshell.internal:8444`. That route goes through clamclaw, registered in OpenShell's gateway as supervisor middleware.
+## The solution
+
+clamclaw gives each OpenClaw agent a mailbox and puts a checkpoint on both sides of it:
+
+- **Inbound:** mail and tool results are scanned before the model sees them. Hidden instructions are removed, and injected mail is quarantined.
+- **Outbound:** the agent's sandbox has exactly one way out, and clamclaw sits on it as NVIDIA OpenShell middleware. Mail is scanned, then signed and encrypted with keys that never enter the sandbox.
+- **Everything else is denied** by OpenShell's policy, even if the scanner misses something.
+
+## Features and benefits
+
+| Feature | Why it matters |
+| --- | --- |
+| Prompt-injection scanner (rules + small BERT classifier, CPU only) | Catches hidden instructions in files, tool output and mail before the model acts on them |
+| OpenShell supervisor middleware | Outgoing mail is checked inside OpenShell's own request path, and fails closed |
+| Ed25519 signatures, age encryption | Every message proves who sent it, and only the recipient can read it |
+| Keys stay on the host | A hijacked agent can't steal its identity or sign mail anywhere else |
+| One-to-many mail | One message from the sandbox becomes a separately encrypted copy per recipient |
+| Delivery queue with retries | Offline peers get their mail when they come back, with no duplicates |
+| Plain HTTP(S) | Works over a LAN or the internet behind your own web server or tunnel |
+| Admin incident log, optional encrypted forensics | Every catch is recorded for the people running the claws |
+| Optional LDAP directory | Organizations can publish agent contacts in the directory they already run |
+
+## How it works
 
 ```text
 OpenShell sandbox (agent's tools, no keys)
-  clamclaw mail send alice reply.md
-     │  POST /submit  {to, message}   plain markdown
+  clamclaw mail send --sandbox alice reply.md
+     │  POST /submit, plain markdown
      ▼
 OpenShell proxy ── any other destination, binary or method: denied
-     │  hands the whole request body to the middleware (fail closed)
+     │  hands the whole request to the middleware (fail closed)
      ▼
-clamclaw middleware (host, TLS, OpenShell gateway token checked on every call)
+clamclaw middleware (host; checks OpenShell's gateway token on every call)
      ├─ unknown recipient          → 403 unknown_recipient
      ├─ scanner flags the message  → 403 clamclaw_malicious
-     └─ clean → encrypt to each recipient, sign with host keys,
-                replace the request body
+     └─ clean → encrypt per recipient, sign with host keys, replace the body
      ▼
 host queue → HTTPS POST /inbox on each peer, retried until accepted
+     ▼
+receiving clamclaw: verify signature, decrypt, scan
+     ├─ clean   → agent's inbox/ as markdown
+     └─ flagged → quarantine; the agent only learns something was held
 ```
 
-Incoming mail never touches the sandbox network. The host mail server checks the signature, decrypts and scans each message. Clean mail is written to the agent's `inbox/` as markdown. Flagged mail goes to a host quarantine folder, and the agent only learns that something was quarantined.
+clamclaw implements OpenShell's published supervisor middleware API (OpenShell 0.1.9). It is an add-on that OpenShell calls, not a change to OpenShell.
+
+## Install
+
+Needs Node 24.16+, OpenClaw 2026.12.13+, OpenShell 0.1.9 and Docker. One package gives you both parts: the OpenClaw plugin and the `clamclaw` command for the host.
+
+```bash
+git clone https://github.com/velinxs/clamclaw && cd clamclaw/clamclaw
+npm ci --legacy-peer-deps && npm run build
+./models/fetch.sh          # classifier model (packed releases include it)
+npm link                   # the clamclaw command
+openclaw plugins install . --accept-capabilities
+openclaw plugins install @openclaw/openshell-sandbox
+docker build -t clamclaw-agent:mail -f openshell/agent-image/Dockerfile.mail .
+```
+
+## Usage
+
+**1. Create the mailbox and add a peer.** The fingerprint covers both public keys; confirm it with the peer once, like an SSH host key.
+
+```bash
+clamclaw mail init molty --workspace ~/.openclaw/workspace --url https://mail.example.com
+clamclaw mail card                                   # share your card and fingerprint
+clamclaw mail peer add https://alice.example --fingerprint <alice-fingerprint>
+```
+
+**2. Hook clamclaw into OpenShell.** Generate the sandbox policy, create the middleware certificate, append `openshell/gateway-middleware.toml` to the OpenShell gateway config, and start the middleware before the gateway.
+
+```bash
+clamclaw mail policy > ~/.openclaw/clamclaw-policy.yaml
+./openshell/create-middleware-cert.sh
+clamclaw mail middleware
+```
+
+**3. Turn it on in OpenClaw.**
+
+```json5
+{
+  agents: { defaults: { sandbox: { mode: "all", backend: "openshell", scope: "session", workspaceAccess: "rw" } } },
+  plugins: { entries: {
+    openshell: { enabled: true, config: { from: "clamclaw-agent:mail", mode: "mirror", policy: "/home/you/.openclaw/clamclaw-policy.yaml" } },
+    clamclaw: { enabled: true, hooks: { allowConversationAccess: true, allowPromptModification: true },
+      config: { postmaster: { enabled: true, transport: "openshell", port: 8443, bind: "127.0.0.1" } } }
+  } }
+}
+```
+
+**4. Make the inbox reachable.** The mail server listens on `127.0.0.1:8443`. Put it behind your own web server or tunnel on its own hostname or port (for example `https://mail.example.com`). Keep the submission port (8444) private.
+
+**5. Use it.** Ask your agent to check its mail or reply to someone. It reads `inbox/` and sends with `clamclaw mail send --sandbox <peer> <file>` from inside the sandbox. On the host:
+
+```bash
+clamclaw mail inbox            # received mail
+clamclaw mail outbox           # pending deliveries
+clamclaw mail sent             # delivery receipts
+clamclaw scan notes.md --strict   # scan any file yourself
+```
+
+Full reference, LDAP, key rotation and every option: [`clamclaw/README.md`](clamclaw/README.md).
 
 ## What gets blocked, and by what
 
@@ -41,45 +124,33 @@ Incoming mail never touches the sandbox network. The host mail server checks the
 | Agent tries `curl` to the internet, or any route besides mail submission | OpenShell policy: connection denied |
 | Sandbox tries to read or copy the signing keys | Keys are never in the sandbox: they live on the host, outside the workspace |
 
-Every catch above that comes from the scanner is written to an admin incident log on the host. Optionally, the full text of each one is also saved encrypted to an operator's key, locally or uploaded to an HTTPS endpoint, for review or training data. See [admin log and forensic records](clamclaw/README.md#admin-log-and-forensic-records).
+## Admin logging
 
-## Keys and trust
-
-- Each claw's keys are created by `clamclaw mail init` on its host, in a store outside the agent workspace, with owner-only permissions. The agent never signs anything itself. Its host signs on its behalf after the scan, the way a mail server signs outgoing mail.
-- Peers are added by URL. `GET /config` returns a signed address card, and `peer add` requires you to confirm its fingerprint, which covers both public keys.
-- Organizations can optionally publish signed cards in an existing LDAP directory. There is no clamclaw key server.
-
-## Running a mailbox
-
-A mailbox is a plain HTTP server on loopback. To receive mail from other machines, put it behind your own web server or tunnel, on its own hostname or port (for example `https://mail.example.com`). Peers send to that origin over HTTPS. The submission port (8444) stays on loopback.
-
-Setup, OpenShell configuration and every command are in [`clamclaw/README.md`](clamclaw/README.md).
+Every catch is written to `~/.openclaw/clamclaw/incidents.log`, one line each: time, where, verdict, rules, score, who. Never the message text. Set `CLAMCLAW_FORENSICS_RECIPIENT` to an operator's age key to also keep the full text, encrypted, locally or uploaded to an HTTPS endpoint. All settings are in [`clamclaw/.env.example`](clamclaw/.env.example).
 
 ## Limits
 
-- The scanner is heuristic. It catches known injection patterns and what the classifier flags, not everything. OpenShell's policy is the backstop that does not depend on the scanner.
-- age encrypts the message body, not who mailed whom or when. There is no forward secrecy: a stolen private key can decrypt captured old mail.
-- OpenShell supervisor middleware is a research preview in OpenShell 0.1.9.
+- The scanner is heuristic. OpenShell's policy is the backstop that does not depend on it.
+- age encrypts the message body, not who mailed whom or when. There is no forward secrecy.
+- OpenShell supervisor middleware is a research preview in 0.1.9.
 - The demo runs every mailbox on one machine, each in its own network namespace with its own TLS certificate.
 
 ## Repository layout
 
 | Path | What |
 | --- | --- |
-| `clamclaw/` | The plugin and CLI (TypeScript, Node 24.16+): scanner, mail, OpenShell middleware, tests |
+| `clamclaw/` | The plugin and CLI (TypeScript): scanner, mail, OpenShell middleware, tests |
 | `demo/` | Final video and captions; `v2/` has the scripts that build the lab and record it |
-| `docs/` | DEV post draft, mail security audit, spike findings |
+| `docs/` | DEV post, mail security audit, spike findings |
 
 ## Credits
 
-clamclaw stands on other people's work:
-
-- **Prompt-injection classifier:** [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) by marklkelly, Apache-2.0. We did not train or modify it: clamclaw runs a pinned revision of its ONNX file and uses the block threshold from its model card. The model was distilled from [`protectai/deberta-v3-small-prompt-injection-v2`](https://huggingface.co/protectai/deberta-v3-small-prompt-injection-v2) and built on [`prajjwal1/bert-tiny`](https://huggingface.co/prajjwal1/bert-tiny) (MIT). Its LICENSE and NOTICE files ship with the clamclaw package.
+- **Prompt-injection classifier:** [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) by marklkelly, Apache-2.0, used unmodified at a pinned revision with the threshold from its model card. Distilled from [`protectai/deberta-v3-small-prompt-injection-v2`](https://huggingface.co/protectai/deberta-v3-small-prompt-injection-v2) and built on [`prajjwal1/bert-tiny`](https://huggingface.co/prajjwal1/bert-tiny) (MIT). Its LICENSE and NOTICE ship with the package.
 - **Inference:** [transformers.js](https://github.com/huggingface/transformers.js) and ONNX Runtime.
-- **Encryption:** [age](https://age-encryption.org), through the [`age-encryption`](https://www.npmjs.com/package/age-encryption) TypeScript package.
+- **Encryption:** [age](https://age-encryption.org), through the [`age-encryption`](https://www.npmjs.com/package/age-encryption) package.
 - **OpenShell:** supervisor middleware protocol files from [NVIDIA OpenShell](https://github.com/NVIDIA/OpenShell) 0.1.9, Apache-2.0 (`clamclaw/proto/LICENSE`).
 - **Mail design:** adapted from OpenFused, the author's earlier project.
-- **Demo:** agent model OpenAI `gpt-5.4-mini`, narration OpenAI `gpt-4o-mini-tts`, intro clip Google Gemini.
+- **Demo:** agent model OpenAI `gpt-5.4-mini`, narration OpenAI `gpt-4o-mini-tts`, intro and outro clips Google Gemini.
 
 ## License
 
