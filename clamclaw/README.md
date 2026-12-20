@@ -105,10 +105,10 @@ The agent network policy permits only the local submission route. The middleware
 
 ### OpenShell setup
 
-Generate the policy and configure authenticated supervisor middleware:
+The default sandbox policy ships as `openshell/policy.yaml`: one route out (`/usr/bin/curl` may `POST /submit` to the mail port), handed to clamclaw and failing closed. `clamclaw mail policy` prints the same YAML. Copy it somewhere stable, then configure authenticated supervisor middleware:
 
 ```bash
-clamclaw mail policy > /tmp/clamclaw-policy.yaml
+clamclaw mail policy > ~/.openclaw/clamclaw-policy.yaml
 ./openshell/create-middleware-cert.sh
 ```
 
@@ -132,7 +132,7 @@ docker build -t clamclaw-agent:mail -f openshell/agent-image/Dockerfile.mail .
 {
   agents: { defaults: { sandbox: { mode: "all", backend: "openshell", scope: "session", workspaceAccess: "rw" } } },
   plugins: { entries: {
-    openshell: { enabled: true, config: { from: "clamclaw-agent:mail", mode: "mirror", policy: "/tmp/clamclaw-policy.yaml" } },
+    openshell: { enabled: true, config: { from: "clamclaw-agent:mail", mode: "mirror", policy: "/home/you/.openclaw/clamclaw-policy.yaml" } },
     clamclaw: { enabled: true, hooks: { allowConversationAccess: true, allowPromptModification: true }, config: { postmaster: {
       enabled: true, transport: "openshell", port: 8443, bind: "127.0.0.1"
     } } }

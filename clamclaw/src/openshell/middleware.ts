@@ -134,3 +134,37 @@ export function mailPolicy(port = SUBMISSION_PORT) {
     network_policies: { mail: { name: 'Clamclaw mail submission', endpoints: [{ host: 'host.openshell.internal', port, protocol: 'rest', enforcement: 'enforce', rules: [{ allow: { method: 'POST', path: '/submit' } }] }], binaries: [{ path: '/usr/bin/curl' }] } },
   };
 }
+
+/** The policy as YAML for OpenShell: block style, short scalar lists in flow
+ * style, strings quoted only when YAML would misread them. */
+export function policyYaml(port = SUBMISSION_PORT): string {
+  const plain = /^[A-Za-z_/][A-Za-z0-9_./-]*$/;
+  const scalar = (v: unknown): string => {
+    if (typeof v === 'boolean' || typeof v === 'number') return String(v);
+    if (v === null || v === undefined) return 'null';
+    const s = String(v);
+    return plain.test(s) && !['true', 'false', 'null', 'yes', 'no'].includes(s) ? s : JSON.stringify(s);
+  };
+  const isNode = (x: unknown) => typeof x === 'object' && x !== null;
+  const emit = (v: unknown, indent: number): string[] => {
+    const pad = '  '.repeat(indent);
+    const out: string[] = [];
+    if (Array.isArray(v)) {
+      for (const x of v) {
+        const sub = emit(x, indent + 1);
+        if (isNode(x) && sub.length) out.push(`${pad}- ${sub[0].trimStart()}`, ...sub.slice(1));
+        else out.push(`${pad}- ${scalar(x)}`);
+      }
+    } else if (isNode(v)) {
+      for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        const flowList = Array.isArray(x) && x.every(i => !isNode(i));
+        if (isNode(x) && !flowList && Object.keys(x as object).length) out.push(`${pad}${scalar(k)}:`, ...emit(x, indent + 1));
+        else if (Array.isArray(x)) out.push(`${pad}${scalar(k)}: [${x.map(scalar).join(', ')}]`);
+        else if (isNode(x)) out.push(`${pad}${scalar(k)}: {}`);
+        else out.push(`${pad}${scalar(k)}: ${scalar(x)}`);
+      }
+    }
+    return out;
+  };
+  return emit(mailPolicy(port), 0).join('\n') + '\n';
+}

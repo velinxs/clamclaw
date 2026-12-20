@@ -10,7 +10,7 @@ import { addPeer, addressCard, defaultStore, endpoint, fetchCard, initMail, read
 import { startPostmaster } from './postmaster.ts';
 import { decryptMessage, loadKeys } from './wire.ts';
 import { extensionAuth } from '../openshell/auth.ts';
-import { mailPolicy, startMailMiddleware } from '../openshell/middleware.ts';
+import { policyYaml, startMailMiddleware } from '../openshell/middleware.ts';
 import { ldapCardValue, syncDirectory } from './directory.ts';
 import { enqueue, listQueue, prepareBatch, startSubmission, type DeliveryReceipt, type QueuedMail } from './queue.ts';
 import { incidentsFromEnv } from '../incidents.ts';
@@ -38,6 +38,7 @@ export async function mail(argv: string[]): Promise<number> {
   const [command, arg, file] = positionals;
   const store = values.store!;
   if (!command || values.help) { console.log(HELP); return 0; }
+  if (command === 'policy') { process.stdout.write(policyYaml()); return 0; }
   if (command === 'init' && arg) {
     console.log(JSON.stringify(await initMail(store, arg, values.workspace!, values['archive-sent'], values['known-only'], values.url), null, 2));
     return 0;
@@ -71,7 +72,6 @@ export async function mail(argv: string[]): Promise<number> {
   const config = readConfig(store);
   if (command === 'peer' && arg === 'list') { console.log(JSON.stringify(config.peers, null, 2)); return 0; }
   if (command === 'peer' && arg === 'remove' && file) { removePeer(store, file); console.log(`Removed ${file}; peer list updated.`); return 0; }
-  if (command === 'policy') { console.log(JSON.stringify(mailPolicy(), null, 2)); return 0; }
   if (command === 'sync') {
     const reply = await fetch('http://127.0.0.1:8444/sync', { method: 'POST', signal: AbortSignal.timeout(3000) });
     if (!reply.ok) throw new Error(`sync HTTP ${reply.status}`);

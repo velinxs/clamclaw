@@ -139,7 +139,7 @@ clamclaw mail peer add https://alice.example --fingerprint <alice-fingerprint>
 **2. Hook clamclaw into OpenShell.** Generate the sandbox policy, create the middleware certificate, append `$PKG/openshell/gateway-middleware.toml` to the OpenShell gateway config, and start the middleware before the gateway.
 
 ```bash
-clamclaw mail policy > ~/.openclaw/clamclaw-policy.yaml
+clamclaw mail policy > ~/.openclaw/clamclaw-policy.yaml   # same as $PKG/openshell/policy.yaml
 bash "$PKG/openshell/create-middleware-cert.sh"
 clamclaw mail middleware
 ```

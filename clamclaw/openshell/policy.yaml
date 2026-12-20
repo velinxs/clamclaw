@@ -1,8 +1,13 @@
-# clamclaw agent sandbox policy for NVIDIA OpenShell (0.1.9+).
-# The model runs on the OpenClaw Gateway and mail arrives as files in the
-# workspace, so the agent's tools need no network at all: every outbound
-# connection is denied. Filesystem rules are enforced by Landlock; if Landlock
-# cannot be applied, the sandbox does not start.
+# clamclaw default sandbox policy for NVIDIA OpenShell (0.1.9+).
+# Point the OpenClaw OpenShell plugin at this file (config.policy).
+#
+# The agent's tools get one network route: /usr/bin/curl may POST /submit to
+# the host's mail submission port (8444). OpenShell hands every request on it
+# to the clamclaw middleware first and fails closed if clamclaw is down.
+# Everything else is denied. Filesystem rules are enforced by Landlock.
+#
+# Same as `clamclaw mail policy`; a test keeps the two identical. If you open
+# more hosts here, they are limited by OpenShell's rules only, not scanned.
 version: 1
 filesystem_policy:
   include_workdir: true
@@ -10,3 +15,24 @@ filesystem_policy:
   read_write: [/tmp, /dev/null]
 landlock:
   compatibility: hard_requirement
+network_middlewares:
+  clamclaw-mail:
+    middleware: clamclaw
+    order: 10
+    on_error: fail_closed
+    endpoints:
+      include: [host.openshell.internal]
+network_policies:
+  mail:
+    name: "Clamclaw mail submission"
+    endpoints:
+      - host: host.openshell.internal
+        port: 8444
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow:
+              method: POST
+              path: /submit
+    binaries:
+      - path: /usr/bin/curl

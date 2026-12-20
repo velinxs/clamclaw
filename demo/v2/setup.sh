@@ -106,7 +106,7 @@ NGINX
 echo "== molty mailbox"
 clam mail init molty --store "$STORE" --workspace "$WS" --url "$MOLTY_URL" >/dev/null
 "$CC/openshell/create-middleware-cert.sh" "$STORE" >/dev/null 2>&1
-clam mail policy --store "$STORE" | python3 "$ROOT/demo/v2/json2yaml.py" > "$DEMO/policy.yaml"
+clam mail policy > "$DEMO/policy.yaml"
 # OpenClaw only accepts a sandbox policy from an operator-owned path.
 sudo install -D -o root -g root -m 0644 "$DEMO/policy.yaml" /etc/clamclaw/policy.yaml
 

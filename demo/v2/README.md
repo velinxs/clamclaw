@@ -12,7 +12,6 @@ every mailbox runs clamclaw's own mail server and CLI.
 | `narration.txt` | Narration lines, timed against `../clamclaw-v2-live.mp4` |
 | `narrate.py` | TTS (OpenAI `gpt-4o-mini-tts`, voice marin) plus freeze-frame holds, giving `../clamclaw-v2-narrated.mp4` |
 | `sockfwd.py` | Lets molty's TLS front reach the loopback Postmaster through a Unix socket |
-| `json2yaml.py` | Prints `clamclaw mail policy` as YAML for the camera |
 | `peer.Dockerfile` | Peer image: Node, curl and a `clamclaw` wrapper |
 
 ## Topology
