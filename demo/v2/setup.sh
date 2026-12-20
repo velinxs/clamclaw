@@ -178,8 +178,8 @@ clam mail peer add "https://$LAN.4" --fingerprint "$(fp 4)" --store "$STORE" >/d
 # 5. OpenClaw: model on the Gateway, tools in OpenShell, clamclaw on.
 echo "== openclaw"
 [ -d "$DH/.openclaw/extensions/openshell" ] || molty openclaw plugins install @openclaw/openshell-sandbox@2026.12.13 >/dev/null
-molty openclaw plugins list 2>/dev/null | grep -q clamclaw || \
-  molty openclaw plugins install "$CC" --link --accept-capabilities --force >/dev/null
+# Always (re)link: a config entry for clamclaw can exist without the plugin.
+molty openclaw plugins install "$CC" --link --accept-capabilities --force >/dev/null
 cat > "$DEMO/openclaw-patch.json5" <<EOF
 {
   gateway: { mode: "local" },

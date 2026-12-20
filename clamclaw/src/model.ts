@@ -6,12 +6,12 @@
 // before it is used.
 
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ModelChoice } from "./classifier.ts";
 
@@ -40,6 +40,20 @@ export function haveModel(dir: string): boolean {
   return Object.keys(MODEL_FILES).every((f) => existsSync(join(dir, f)));
 }
 
+/** Deletes partial downloads of `dest` left by processes that are no longer running. */
+function removeStaleParts(dest: string) {
+  const dir = dirname(dest);
+  const prefix = `${basename(dest)}.`;
+  for (const name of existsSync(dir) ? readdirSync(dir) : []) {
+    const m = name.startsWith(prefix) && /^(\d+)\.part$/.exec(name.slice(prefix.length));
+    if (!m) continue;
+    const pid = Number(m[1]);
+    let alive = pid === process.pid;
+    if (!alive) { try { process.kill(pid, 0); alive = true; } catch (e) { alive = (e as NodeJS.ErrnoException).code === "EPERM"; } }
+    if (!alive) rmSync(join(dir, name), { force: true });
+  }
+}
+
 function sha256(path: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const h = createHash("sha256");
@@ -57,6 +71,7 @@ export async function fetchModel(dir: string, log: (line: string) => void = () =
     const dest = join(dir, file);
     if (existsSync(dest)) continue;
     mkdirSync(dirname(dest), { recursive: true, mode: 0o755 });
+    removeStaleParts(dest);
     const tmp = `${dest}.${process.pid}.part`;
     log(`clamclaw model: downloading ${file}`);
     const res = await fetch(`${base}/${file}`, { redirect: "follow", signal: AbortSignal.timeout(30 * 60_000) });

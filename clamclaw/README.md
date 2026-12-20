@@ -156,7 +156,7 @@ The scanner judges what the agent reads. The action guard judges what it tries t
 | `persistence` | `authorized_keys`, `crontab`, `/etc/cron`, writes to `.bashrc`/`.zshrc`/`.profile` |
 | `destructive` | `rm -rf /`, `rm -rf ~`, `mkfs`, `dd of=/dev/...`, `git push --force` |
 
-A match pauses the run and asks the user to approve it once or deny it (2 minutes, then denied), with the reason and the command shown. Set `actionGuard: "block"` in the plugin config to refuse instead of asking, or `"off"` to disable it. Every match goes to the incident log as `source=tool_call via=action_guard`. Every quantifier in these rules is bounded, so a crafted 64 KB command is checked in milliseconds.
+Only the fields that run or touch something are checked (command, script, path, URL, patch), so a search query that mentions `.env` is not an action, and listing tools (`ls`, `glob`) may list secret files without reading them. A match pauses the run and asks the user to approve it once or deny it (2 minutes, then denied; with no one to ask, it is denied), with the reason and the command shown. Set `actionGuard: "block"` in the plugin config to refuse instead of asking, or `"off"` to disable it. Every match goes to the incident log as `source=tool_call via=action_guard`. Every quantifier in these rules is bounded, so a crafted 64 KB command is checked in milliseconds.
 
 ### Admin log and forensic records
 

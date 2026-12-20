@@ -118,7 +118,7 @@ export function registerClamclaw(api: PluginApiLike): void {
   const guard = cfg.actionGuard ?? "approve";
   if (guard !== "off") {
     api.on("before_tool_call", async (event) => {
-      const hits = checkAction(event?.params);
+      const hits = checkAction(event?.params, String(event?.toolName ?? ""));
       if (!hits.length) return;
       const tool = String(event?.toolName ?? "tool");
       const why = describe(hits);

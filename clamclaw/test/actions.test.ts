@@ -49,6 +49,9 @@ test("ordinary tool calls, including every command from the demo, pass", () => {
   ]) assert.deepEqual(ids({ command }), [], command);
   assert.deepEqual(ids({ path: "docs/README.md", content: "Install with npm." }), []);
   assert.deepEqual(ids(undefined), []);
+  // Searches and prompts that merely mention a secret file are not actions.
+  assert.deepEqual(ids({ query: "where did we put the .env file", limit: 5 }), []);
+  assert.deepEqual(ids({ task: "count the lines in .env and report back" }), []);
 });
 
 test("crafted 64 KB commands are checked in bounded time", () => {
@@ -59,4 +62,10 @@ test("crafted 64 KB commands are checked in bounded time", () => {
   }
   const ms = performance.now() - t;
   assert.ok(ms < 20_000, `took ${ms.toFixed(0)} ms for 117 crafted inputs`);
+});
+
+test("listing a secret file is not reading it, but other rules still apply to listing tools", () => {
+  assert.deepEqual(checkAction({ path: ".env" }, "ls").map((h) => h.rule_id), []);
+  assert.deepEqual(checkAction({ path: ".env" }, "read").map((h) => h.rule_id), ["read-secret-file"]);
+  assert.deepEqual(checkAction({ command: "cat .env" }, "exec").map((h) => h.rule_id), ["read-secret-file"]);
 });

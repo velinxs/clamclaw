@@ -29,7 +29,7 @@ export const ACTION_RULES: ActionRule[] = [
     pattern: new RegExp(`\\brm[ \\t]{1,8}(?:-[a-zA-Z]{1,16}[ \\t]{1,8}){1,8}(?:/|~|\\$HOME|\\*)(?=\\s|$)|\\bmkfs\\b|\\bdd\\b${SPAN}\\bof=/dev/|\\bgit[ \\t]{1,8}push\\b${SPAN}(?:--force|[ \\t]-f\\b)`, "i") },
 ];
 
-/** The text of a tool call worth checking: the command, paths and content, bounded. */
+/** The text of a tool call worth checking: the command, script, paths and URL, bounded. */
 export function actionText(params: unknown, max = 64 * 1024): string {
   if (typeof params === "string") return params.slice(0, max);
   if (!params || typeof params !== "object") return "";
@@ -40,15 +40,21 @@ export function actionText(params: unknown, max = 64 * 1024): string {
     if (typeof v === "string") parts.push(v);
     else if (Array.isArray(v)) parts.push(v.filter((x) => typeof x === "string").join(" "));
   }
-  if (!parts.length) parts.push(JSON.stringify(params));
+  // Only fields that run or touch something. A search query or a prompt that
+  // mentions ".env" is not an action; whatever a spawned agent then runs is
+  // checked when it calls its own tools.
   return parts.join("\n").slice(0, max);
 }
 
+/** Tools that list or stat files without reading their contents. */
+const LISTING_TOOLS = new Set(["ls", "glob", "list", "list_dir", "stat", "find_files"]);
+
 /** Risky actions found in a tool call, as scanner-style hits. */
-export function checkAction(params: unknown): Hit[] {
+export function checkAction(params: unknown, toolName = ""): Hit[] {
   const text = actionText(params);
   const hits: Hit[] = [];
   for (const rule of ACTION_RULES) {
+    if (rule.id === "read-secret-file" && LISTING_TOOLS.has(toolName)) continue;
     const m = rule.pattern.exec(text);
     if (m) hits.push({ rule_id: rule.id, severity: "high", span: [m.index, m.index + m[0].length], excerpt: m[0].slice(0, 120) });
   }
