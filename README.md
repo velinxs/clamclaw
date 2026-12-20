@@ -4,7 +4,7 @@
 
 **An NVIDIA OpenShell supervisor middleware, plus an OpenClaw plugin.** clamclaw is built on OpenShell's middleware API: OpenShell hands it every message an agent tries to send from its sandbox, and clamclaw scans it for prompt injection, then signs and encrypts it, or blocks it. The OpenClaw plugin adds the other half: it scans the result of every tool call (files the agent reads, command output, fetched pages) and all incoming mail before the model sees it, and gives each agent a mailbox for signed, encrypted mail.
 
-**Demo video:** [`demo/clamclaw-v2-final.mp4`](demo/clamclaw-v2-final.mp4) (8:44, narrated, captions in [`.srt`](demo/clamclaw-v2-final.srt))
+**Demo video:** [Watch on YouTube](https://youtu.be/l5dHdUfhGhY) · [`demo/clamclaw-v2-final.mp4`](demo/clamclaw-v2-final.mp4) (8:44, narrated, captions in [`.srt`](demo/clamclaw-v2-final.srt))
 
 ## The problem
 
@@ -189,7 +189,7 @@ Every catch is written to `~/.openclaw/clamclaw/incidents.log`, one line each: t
 | --- | --- |
 | `clamclaw/` | The plugin and CLI (TypeScript): scanner, mail, OpenShell middleware, tests |
 | `demo/` | Final video and captions; `v2/` has the scripts that build the lab and record it |
-| `docs/` | DEV post, mail security audit, spike findings |
+| `docs/` | Mail security audit, spike findings, README images |
 
 ## Credits
 
