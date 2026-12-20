@@ -20,13 +20,14 @@ clamclaw puts a prompt-injection checkpoint everywhere an agent takes text in or
 2. **Files on disk.** A clamscan-style command scans files and folders, moves flagged ones to quarantine, and returns exit codes for scripts and CI.
 3. **Mail between agents.** Incoming mail is verified, decrypted and scanned when it arrives. Outgoing mail leaves the sandbox only through NVIDIA OpenShell, where clamclaw runs as its middleware: scanned, then signed and encrypted with keys that never enter the sandbox.
 
-Underneath all of it, OpenShell's policy denies everything else, even if the scanner misses something.
+If the agent is steered anyway, risky tool calls (reading key or `.env` files, piping a download into a shell, uploading data, planting SSH keys or cron jobs, wiping files) stop and ask the user before they run. Underneath all of it, OpenShell's policy denies everything else, even if the scanner misses something.
 
 ## Features and benefits
 
 | Feature | Why it matters |
 | --- | --- |
 | Scans every tool result: files read, command output, fetched pages | A poisoned file or web page can't steer the agent, on all three OpenClaw runtimes (OpenClaw, Codex, Agents API) |
+| Action guard on every tool call | If an injection gets through and the agent tries to read secrets, pipe-to-shell, upload data, add persistence or wipe files, the call waits for your approval (or is blocked) |
 | `clamclaw scan` for files and folders | clamscan for prompt injection: check shared docs, repos or a mail folder before an agent reads them, in cron or CI |
 | Scanner engine: hidden-text normalization, 15 rules, a neural classifier, all on CPU | Catches instructions a human can't see (HTML comments, invisible characters), plain attacks, and polite paraphrases the rules miss |
 | Choice of classifier: `accurate` (default) or `fast` | Accurate catches far more with far fewer false alarms; fast is tiny and instant for low-resource hosts |
@@ -183,6 +184,7 @@ Full reference, LDAP, key rotation and every option: [`clamclaw/README.md`](clam
 | Hidden instructions in a file or tool result the agent reads | clamclaw tool-result middleware (removed before the model sees them) |
 | Injected mail, or mail from an unknown key that the classifier flags | clamclaw mail server: quarantined, never shown to the model |
 | Agent tries to mail an injection, or mail someone not in its peer list | clamclaw as OpenShell middleware: 403, nothing signed or sent |
+| Agent tries to read keys or `.env`, pipe a download into a shell, upload data, add SSH keys or cron jobs, or wipe files | clamclaw action guard: the call waits for the user's approval, or is blocked with `actionGuard: "block"` |
 | Agent tries `curl` to the internet, or any route besides mail submission | OpenShell policy: connection denied |
 | Sandbox tries to read or copy the signing keys | Keys are never in the sandbox: they live on the host, outside the workspace |
 

@@ -144,6 +144,20 @@ The hooks above grant this plugin conversation access and permission to add inbo
 
 The plugin starts Postmaster (public inbox receiver and local submission/queue worker) and tells the agent about its inbox. Run `clamclaw mail serve` instead on a standalone human-operated peer. Expose only the public inbox port through your HTTP server or tunnel. The submission port is bound to loopback and should stay private.
 
+### Action guard
+
+The scanner judges what the agent reads. The action guard judges what it tries to do, through OpenClaw's `before_tool_call` hook, before any tool runs. Rules (not the classifier: commands aren't prose) look at the command, paths and content of each call for:
+
+| Rule | Catches |
+| --- | --- |
+| `read-secret-file` | SSH and cloud keys, `.env` (not `.env.example`), `.netrc`, `.npmrc`, `*.pem`, `credentials.json`, clamclaw's own key folder |
+| `pipe-to-shell` | `curl ... \| sh`, `wget ... \| bash`, `base64 -d ... \| sh` |
+| `upload-data` | `curl -d/-F/-T`, `wget --post-*`, `scp`/`sftp`/`rsync` to a remote, `nc host port` |
+| `persistence` | `authorized_keys`, `crontab`, `/etc/cron`, writes to `.bashrc`/`.zshrc`/`.profile` |
+| `destructive` | `rm -rf /`, `rm -rf ~`, `mkfs`, `dd of=/dev/...`, `git push --force` |
+
+A match pauses the run and asks the user to approve it once or deny it (2 minutes, then denied), with the reason and the command shown. Set `actionGuard: "block"` in the plugin config to refuse instead of asking, or `"off"` to disable it. Every match goes to the incident log as `source=tool_call via=action_guard`. Every quantifier in these rules is bounded, so a crafted 64 KB command is checked in milliseconds.
+
 ### Admin log and forensic records
 
 Every injection clamclaw catches is logged, wherever it was caught: a tool result, incoming mail, mail blocked by the OpenShell middleware, or a blocked `clamclaw mail send` on the host. The gateway process and the middleware process append to the same file, one line per incident:

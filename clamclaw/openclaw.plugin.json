@@ -71,6 +71,14 @@
             "type": "boolean"
           }
         }
+      },
+      "actionGuard": {
+        "type": "string",
+        "enum": [
+          "approve",
+          "block",
+          "off"
+        ]
       }
     }
   }

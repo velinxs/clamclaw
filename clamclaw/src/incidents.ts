@@ -27,9 +27,9 @@ import { validAgeRecipient } from "./mail/wire.ts";
 
 export type Incident = {
   /** Where it was caught. */
-  source: "tool_result" | "mail_in" | "mail_out";
+  source: "tool_result" | "tool_call" | "mail_in" | "mail_out";
   /** Which part of clamclaw caught it. */
-  via: "tool_middleware" | "postmaster" | "openshell_middleware" | "host_send";
+  via: "tool_middleware" | "action_guard" | "postmaster" | "openshell_middleware" | "host_send";
   report: Report;
   text: string;
   claw?: string;

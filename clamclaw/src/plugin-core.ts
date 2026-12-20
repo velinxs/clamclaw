@@ -3,6 +3,8 @@
 //
 // Registers:
 // - tool-result middleware: scan every tool output before the model sees it
+// - before_tool_call: risky tool calls (secrets, pipe-to-shell, uploads,
+//   persistence, wipes) need the user's approval
 // - before_prompt_build: one-line mail notice on the agent's next turn
 // - service: the Postmaster inbox and the local mail submission queue (only
 //   when configured). Outgoing mail leaves the sandbox through OpenShell and
@@ -13,6 +15,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineFor } from "./engine.ts";
+import { actionText, checkAction, describe } from "./actions.ts";
 import { fetchModel, modelFor } from "./model.ts";
 import { randomBytes } from "node:crypto";
 import { stripHidden } from "./normalize.ts";
@@ -28,6 +31,8 @@ export type ClamclawConfig = {
   postmaster?: { enabled?: boolean; port?: number; submissionPort?: number; bind?: string; storeDir?: string; transport?: "openshell" };
   /** "accurate" (default, downloaded once) or "fast" (bert-tiny, ships in the package; mail only). */
   scanner?: { model?: "accurate" | "fast"; download?: boolean };
+  /** Risky tool calls (reading secrets, pipe-to-shell, uploads, persistence, wipes): ask the user (default), block, or allow. */
+  actionGuard?: "approve" | "block" | "off";
 };
 
 type TextPart = { type: string; text?: string };
@@ -38,7 +43,7 @@ export type PluginApiLike = {
   pluginConfig?: Record<string, unknown>;
   logger: { info: (m: string) => void; warn: (m: string) => void };
   registerAgentToolResultMiddleware: (h: (event: { toolName: string; result: ToolResult }) => Promise<{ result: ToolResult } | void>) => void;
-  on: (name: string, h: (event: any, ctx: any) => unknown) => void;
+  on: (name: string, h: (event: any, ctx: any) => unknown, opts?: { priority?: number; matcher?: string[] }) => void;
   registerService: (s: { id: string; start: (ctx: { workspaceDir?: string }) => Promise<void>; stop?: () => Promise<void> }) => void;
 };
 
@@ -108,7 +113,33 @@ export function registerClamclaw(api: PluginApiLike): void {
     if (changed) return { result: { ...event.result, content: next } };
   });
 
-  // 2. Mail never wakes the model; the next turn gets one line if anything changed.
+  // 2. Every tool call is checked before it runs, in case the agent was
+  // steered anyway: risky actions need the user's approval (or are blocked).
+  const guard = cfg.actionGuard ?? "approve";
+  if (guard !== "off") {
+    api.on("before_tool_call", async (event) => {
+      const hits = checkAction(event?.params);
+      if (!hits.length) return;
+      const tool = String(event?.toolName ?? "tool");
+      const why = describe(hits);
+      const ids = hits.map((h) => h.rule_id).join(", ");
+      const text = actionText(event?.params);
+      api.logger.warn(`clamclaw: ${tool} call ${guard === "block" ? "blocked" : "held for approval"}: ${why} (${ids}), logged to ${incidents.logFile}`);
+      await incidents.record({ source: "tool_call", via: "action_guard", report: { verdict: "malicious", score: null, hits, notes: [] }, text, tool, claw: mailConfig?.name });
+      if (guard === "block") return { block: true, blockReason: `clamclaw blocked this ${tool} call: it ${why} (${ids}).` };
+      return {
+        requireApproval: {
+          title: `clamclaw: risky ${tool} call`,
+          description: `This ${tool} call ${why} (${ids}):\n\n${text.slice(0, 500)}\n\nThis can happen when the agent read instructions planted in a file, page or message. Allow it once?`,
+          severity: "critical",
+          timeoutMs: 120_000,
+          allowedDecisions: ["allow-once", "deny"],
+        },
+      };
+    }, { priority: 100 });
+  }
+
+  // 3. Mail never wakes the model; the next turn gets one line if anything changed.
   // One workspace for the Postmaster and the notice, so mail is never written
   // where the agent does not look.
   const seen = new Set<string>();
@@ -138,7 +169,7 @@ export function registerClamclaw(api: PluginApiLike): void {
     return { appendSystemContext: howTo, appendContext: `clamclaw mail: ${parts.join(", ")}.` };
   });
 
-  // 3. The Postmaster runs inside the Gateway process, only when enabled.
+  // 4. The Postmaster runs inside the Gateway process, only when enabled.
   api.registerService({
     id: "clamclaw-postmaster",
     start: async (ctx) => {
