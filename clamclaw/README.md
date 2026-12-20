@@ -188,16 +188,28 @@ Prompt-injection scanning for what agents hand each other: markdown mail and sha
 
 1. **Normalize.** Exposes text a human would not see but a model would: zero-width and bidi characters, Unicode tag smuggling (U+E0000 block), HTML comments, HTML entities, fullwidth lookalikes (NFKC), and readable text hidden in base64.
 2. **Rules.** Regex signatures in `rules/default.toml` (15 rules: instruction override, jailbreak personas, hide-from-user, credential exfiltration, pipe-to-shell, markdown image exfil, encoded payloads, and more). Add your own with `--rules my.toml`.
-3. **Classifier (strict mode).** [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector), a 4.4M-parameter BERT prompt-injection classifier by marklkelly (Apache-2.0), used as published. clamclaw runs it on CPU with transformers.js (ONNX Runtime) over 48-token sliding windows, so an injection buried in a long document is still found. The model ships inside the npm package with its LICENSE and NOTICE.
-4. **Verdict.** High rule hit: `malicious`. Medium hit: `suspicious` (strict mode: `malicious` if the classifier agrees). Strict mode only: a high classifier score alone gives `suspicious`.
+3. **Classifier.** Two choices, both run on CPU with transformers.js (ONNX Runtime):
+   - `accurate` (default): [`Horizon-Labs/prompt-injection-guard-small`](https://huggingface.co/Horizon-Labs/prompt-injection-guard-small) by Horizon Labs (Apache-2.0), a 141M-parameter ModernBERT, int8, scored over 2,048-token windows that overlap by 512. Downloaded once (268 MB) by `clamclaw model fetch` or by the plugin on first start, pinned to one revision, and every file is checked against a pinned SHA-256. It lives in `~/.cache/clamclaw/models/` (or `CLAMCLAW_MODEL_DIR`).
+   - `fast`: [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) by marklkelly (Apache-2.0), a 4.4M-parameter BERT over 48-token windows. It ships in the package with its LICENSE and NOTICE. It scores instruction-heavy docs near 1.0, so clamclaw only uses it on mail.
+4. **Verdict.** High rule hit: `malicious`. Medium hit: `suspicious`, or `malicious` if the classifier agrees. A classifier hit alone: `suspicious`.
 
-The classifier runs only in strict mode, meant for short untrusted input like mail. On files and docs it scored instruction-heavy technical documentation near 1.0 (see `docs/spike/FINDINGS.md`, "Classifier calibration"), so default mode is rules-only: fast and precise.
+Where each runs:
+
+| Input | Rules | Classifier |
+| --- | --- | --- |
+| Mail from unknown senders | yes | required: accurate, or fast until accurate is downloaded; if neither loads, the mail is quarantined |
+| Mail from trusted peers, outgoing mail | yes | no |
+| Tool results | yes | accurate only, first 16 KB; a hit wraps the result in a `[CLAMCLAW NOTICE <random tag>] ... [END CLAMCLAW NOTICE <tag>]` block |
+| `clamclaw scan` | yes | with `--strict` (`--fast` picks the small model) |
+
+Pick the model in the plugin config with `scanner: { model: "accurate" | "fast", download: true }`, and for the mail middleware with `clamclaw mail middleware --model fast`.
 
 ## Build
 
 ```bash
 cd clamclaw
-./models/fetch.sh   # source checkouts only: classifier model, pinned revision (npm packages include it)
+./models/fetch.sh   # source checkouts only: fast model (npm packages include it)
+clamclaw model fetch   # accurate model, once (268 MB)
 npm install && npm run build
 ```
 
@@ -224,7 +236,8 @@ See the [demo video](../demo/clamclaw-v2-final.mp4), [how it was recorded](../de
 
 - Mail wire format adapted from OpenFused, the author’s earlier project.
 - Supervisor middleware protocol from NVIDIA OpenShell v0.1.9, Apache-2.0 (see `proto/LICENSE`).
-- Classifier: [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) by marklkelly (Apache-2.0), used unmodified at a pinned revision, with the block threshold from its model card. Distilled from [`protectai/deberta-v3-small-prompt-injection-v2`](https://huggingface.co/protectai/deberta-v3-small-prompt-injection-v2) and built on [`prajjwal1/bert-tiny`](https://huggingface.co/prajjwal1/bert-tiny) (MIT). Its LICENSE and NOTICE ship in `models/bert-tiny-injection-detector/`.
+- Accurate classifier: [`Horizon-Labs/prompt-injection-guard-small`](https://huggingface.co/Horizon-Labs/prompt-injection-guard-small) by Horizon Labs (Apache-2.0), used unmodified at a pinned revision, fine-tuned from [`jhu-clsp/mmBERT-small`](https://huggingface.co/jhu-clsp/mmBERT-small) (MIT). Its LICENSE and NOTICE are downloaded with it.
+- Fast classifier: [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) by marklkelly (Apache-2.0), used unmodified at a pinned revision, with the block threshold from its model card. Distilled from [`protectai/deberta-v3-small-prompt-injection-v2`](https://huggingface.co/protectai/deberta-v3-small-prompt-injection-v2) and built on [`prajjwal1/bert-tiny`](https://huggingface.co/prajjwal1/bert-tiny) (MIT). Its LICENSE and NOTICE ship in `models/bert-tiny-injection-detector/`.
 - Encryption: [age](https://age-encryption.org) via the `age-encryption` package.
 - Inference and tokenization: [transformers.js](https://github.com/huggingface/transformers.js).
 - An earlier Rust version of the engine (same rules and tests) is in git history under `scanner/`.

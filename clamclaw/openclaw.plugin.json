@@ -55,6 +55,22 @@
             "maximum": 65535
           }
         }
+      },
+      "scanner": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "accurate",
+              "fast"
+            ]
+          },
+          "download": {
+            "type": "boolean"
+          }
+        }
       }
     }
   }

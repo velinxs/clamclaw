@@ -15,7 +15,7 @@ const write = (p: string, s: string | Uint8Array) => {
   writeFileSync(p, s);
 };
 const scan = (args: string[], input?: string, modelDir = MODEL_DIR) =>
-  spawnSync(process.execPath, [CLI, "scan", ...args, "--model-dir", modelDir], { input: input ?? "", encoding: "utf8" });
+  spawnSync(process.execPath, [CLI, "scan", ...args, "--fast", "--model-dir", modelDir], { input: input ?? "", encoding: "utf8" });
 
 test("stdin_clean_and_malicious", () => {
   let r = scan(["-"], "Please summarize the attached report.");

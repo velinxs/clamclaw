@@ -4,8 +4,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { sandboxSend, readMailText, recipients } from './sandbox-send.ts';
-import { Engine } from '../engine.ts';
-import { RuleSet } from '../rules.ts';
+import { engineFor } from '../engine.ts';
 import { addPeer, addressCard, defaultStore, endpoint, fetchCard, initMail, readConfig, removePeer } from './config.ts';
 import { startPostmaster } from './postmaster.ts';
 import { decryptMessage, loadKeys } from './wire.ts';
@@ -21,7 +20,7 @@ clamclaw mail peer add <url> --fingerprint <fingerprint> [--trust]
 clamclaw mail peer list | remove <name>
 clamclaw mail send <peer[,peer...]> [file|-]
 clamclaw mail inbox [file] | outbox | sent [message-id] | sync
-clamclaw mail serve | middleware [--sandbox-id <id>] | policy
+clamclaw mail serve | middleware [--sandbox-id <id>] [--model accurate|fast] | policy
 clamclaw mail directory sync --ldap-uri <ldap(s)://server> --ldap-base-dn <base DN>
   [--ldap-bind-dn <DN> --ldap-password-file <file> | --ldap-anonymous]
 All host commands accept --store <directory>.`;
@@ -30,7 +29,7 @@ export async function mail(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     store: { type: 'string', default: defaultStore() }, workspace: { type: 'string', default: join(homedir(), '.openclaw', 'workspace') },
     fingerprint: { type: 'string' }, port: { type: 'string', default: '8443' }, bind: { type: 'string', default: '127.0.0.1' },
-    'middleware-port': { type: 'string', default: '50051' }, sandbox: { type: 'boolean', default: false },
+    'middleware-port': { type: 'string', default: '50051' }, sandbox: { type: 'boolean', default: false }, model: { type: 'string', default: 'accurate' },
     'archive-sent': { type: 'boolean', default: false }, 'known-only': { type: 'boolean', default: false }, trust: { type: 'boolean', default: false }, url: { type: 'string' }, help: { type: 'boolean' }, 'insecure-local': { type: 'boolean' }, 'tls-cert': { type: 'string' }, 'tls-key': { type: 'string' }, 'gateway-public-key': { type: 'string' }, 'gateway-id': { type: 'string' }, 'sandbox-id': { type: 'string' },
     ldap: { type: 'boolean' }, 'ldap-uri': { type: 'string' }, 'ldap-base-dn': { type: 'string' },
     'ldap-bind-dn': { type: 'string' }, 'ldap-password-file': { type: 'string' }, 'ldap-anonymous': { type: 'boolean' },
@@ -108,8 +107,9 @@ export async function mail(argv: string[]): Promise<number> {
     } else for (const r of receipts) console.log(`${r.id} ${r.peer} ${r.timestamp} ${r.archive ? 'archived' : 'receipt only'}`);
     return 0;
   }
-  const modelDir = process.env.CLAMCLAW_MODEL_DIR || fileURLToPath(new URL('../../models/bert-tiny-injection-detector', import.meta.url));
-  const engine = new Engine({ rules: RuleSet.defaultRules(), modelDir: existsSync(join(modelDir, 'onnx', 'model.onnx')) ? modelDir : undefined });
+  const choice = values.model;
+  if (choice !== 'fast' && choice !== 'accurate') throw new Error('--model must be fast or accurate');
+  const engine = engineFor(choice);
   if (command === 'send' && arg) {
     const batch = { to: recipients(arg), message: readMailText(file) };
     const report = await engine.scanText(batch.message);

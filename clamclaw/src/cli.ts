@@ -1,23 +1,17 @@
 #!/usr/bin/env node
 // clamclaw: clamscan-style prompt-injection scanning for agent inputs.
-//   clamclaw scan [paths...|-] [--strict] [--json] [--quarantine dir] [--rules f] [--model-dir d] [--max-bytes n]
+//   clamclaw scan [paths...|-] [--strict [--fast|--accurate]] [--json] [--quarantine dir] [--rules f] [--model-dir d] [--max-bytes n]
+//   clamclaw model fetch
 // Exit codes (scan): 0 nothing found, 1 suspicious or malicious found, 2 error.
 
 import { closeSync, copyFileSync, existsSync, lstatSync, statSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { Engine, type Report } from "./engine.ts";
+import { engineFor, type Report } from "./engine.ts";
+import { defaultModelDir, fetchModel, isPresent, modelFor } from "./model.ts";
 import { RuleSet } from "./rules.ts";
 
-const DEFAULT_MODEL_DIR = fileURLToPath(new URL("../models/bert-tiny-injection-detector", import.meta.url));
-
-function modelDir(arg?: string): string | undefined {
-  const dir = arg || process.env.CLAMCLAW_MODEL_DIR || DEFAULT_MODEL_DIR;
-  if (existsSync(join(dir, "onnx", "model.onnx"))) return dir;
-  console.error("classifier: off (model not found; run models/fetch.sh)");
-  return undefined;
-}
 
 type Input = { text: string; truncated: boolean } | { skipped: "binary" | "symlink" };
 
@@ -88,6 +82,8 @@ async function scan(argv: string[]): Promise<number> {
       rules: { type: "string" },
       "model-dir": { type: "string" },
       strict: { type: "boolean", default: false },
+      fast: { type: "boolean", default: false },
+      accurate: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       quarantine: { type: "string" },
       "max-bytes": { type: "string", default: String(4 * 1024 * 1024) },
@@ -96,7 +92,22 @@ async function scan(argv: string[]): Promise<number> {
   if (positionals.length === 0) throw new Error("usage: clamclaw scan <paths...|->");
   const rules = RuleSet.defaultRules();
   if (values.rules) rules.extend(RuleSet.fromToml(readFileSync(values.rules, "utf8")));
-  const engine = new Engine({ rules, modelDir: values.strict ? modelDir(values["model-dir"]) : undefined });
+  if (values.fast && values.accurate) throw new Error("choose one of --fast and --accurate");
+  let choice: "fast" | "accurate" = values.fast ? "fast" : "accurate";
+  let dir = values["model-dir"] || modelFor(choice).dir;
+  let classify = values.strict;
+  if (classify && !isPresent(choice, dir)) {
+    const fast = modelFor("fast");
+    if (choice === "accurate" && !values["model-dir"] && fast.present) {
+      console.error("classifier: accurate model not downloaded (run: clamclaw model fetch); using --fast");
+      choice = "fast";
+      dir = fast.dir;
+    } else {
+      console.error(`classifier: off (${choice} model not found${choice === "accurate" ? "; run: clamclaw model fetch" : ""})`);
+      classify = false;
+    }
+  }
+  const engine = engineFor(choice, { rules, modelDir: dir });
   const max = Number(values["max-bytes"]);
   let scanned = 0;
   let skipped = 0;
@@ -110,7 +121,7 @@ async function scan(argv: string[]): Promise<number> {
       return;
     }
     scanned++;
-    const r = await engine.scanText(input.text, { strict: values.strict });
+    const r = await engine.scanText(input.text, { classifier: classify ? "required" : "off" });
     const value = { path, ...r, skipped: null, truncated: input.truncated };
     console.log(values.json ? JSON.stringify(value) : line(path, r));
     if (r.verdict !== "clean") {
@@ -133,9 +144,17 @@ async function scan(argv: string[]): Promise<number> {
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
-const run = cmd === "scan" ? scan : cmd === "mail" ? (await import("./mail/cli.ts")).mail : null;
+async function model(argv: string[]): Promise<number> {
+  if (argv[0] !== "fetch") throw new Error("usage: clamclaw model fetch");
+  const dir = defaultModelDir();
+  await fetchModel(dir, console.error);
+  console.log(dir);
+  return 0;
+}
+
+const run = cmd === "scan" ? scan : cmd === "mail" ? (await import("./mail/cli.ts")).mail : cmd === "model" ? model : null;
 if (!run) {
-  console.error("usage: clamclaw scan <paths...|-> [--strict] [--json] [--quarantine dir] | clamclaw mail <command>");
+  console.error("usage: clamclaw scan <paths...|-> [--strict [--fast|--accurate]] [--json] [--quarantine dir] | clamclaw mail <command> | clamclaw model fetch");
   process.exit(2);
 }
 run(rest).then(

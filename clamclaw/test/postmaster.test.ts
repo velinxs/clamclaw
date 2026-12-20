@@ -26,7 +26,7 @@ async function setup() {
     workspaceDir: workspace,
     port: 0,
     bind: "127.0.0.1",
-    engine: new Engine({ rules: RuleSet.defaultRules(), modelDir: haveModel ? MODEL_DIR : undefined }),
+    engine: new Engine({ rules: RuleSet.defaultRules(), model: "fast", modelDir: haveModel ? MODEL_DIR : undefined }),
     peers: [{ name: "alice", publicKey: alice.publicKey, encryptionKey: alice.encryptionKey, trusted: true }],
     incidents: incidentsFromEnv(store, () => {}, {}),
   };

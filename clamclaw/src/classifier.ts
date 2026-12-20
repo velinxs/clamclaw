@@ -1,83 +1,88 @@
-// Neural prompt-injection classifier.
+// Accurate prompt-injection classifier (`accurate` model choice, the default).
 //
-// Model: marklkelly/bert-tiny-injection-detector (Apache-2.0), a 4.4M parameter
-// BERT distilled from protectai/deberta-v3-small-prompt-injection-v2, run on CPU
-// with transformers.js. Long inputs are scored in overlapping 48-token windows
-// so an injection buried in the middle of a document is still seen.
+// Model: Horizon-Labs/prompt-injection-guard-small (Apache-2.0), a 141M
+// parameter ModernBERT (mmBERT-small) fine-tuned for prompt-injection
+// detection, run on CPU as int8 ONNX with transformers.js. Its tokenizer
+// carries the model's own obfuscation normalizer. Long inputs are scored in
+// 2048-token windows that overlap by 512 tokens, as the model card describes,
+// and the highest INJECTION probability wins.
 
 import { basename, dirname } from "node:path";
 import { AutoModelForSequenceClassification, AutoTokenizer, Tensor, env } from "@huggingface/transformers";
 
-/** Calibrated on the model's validation set for a 1% false positive rate. */
-export const T_BLOCK = 0.9403;
-/** Calibrated for a 2% false positive rate. */
-export const T_REVIEW = 0.8692;
-export const DEFAULT_WINDOW = 48;
-const SEQ_LEN = 128; // fixed input shape of the ONNX graph
-const MAX_WINDOW = SEQ_LEN - 2; // room for [CLS] and [SEP]
+/**
+ * A score at or above this flags text. On our evaluation (19 injections, 215
+ * benign docs, source files and tool outputs) every injection scored 0.995 or
+ * higher and no benign doc reached 0.9.
+ */
+export const ACCURATE_THRESHOLD = 0.9;
+export const WINDOW = 2048;
+export const OVERLAP = 512;
 
 type Tok = Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>>;
 type Model = Awaited<ReturnType<typeof AutoModelForSequenceClassification.from_pretrained>>;
 
-export class Classifier {
+export class AccurateClassifier {
+  readonly threshold = ACCURATE_THRESHOLD;
   private tokenizer: Tok;
   private model: Model;
-  private cls: number;
-  private sep: number;
-  private pad: number;
+  private prefix: number[];
+  private suffix: number[];
+  private injection: number;
 
-  private constructor(tokenizer: Tok, model: Model, cls: number, sep: number, pad: number) {
+  private constructor(tokenizer: Tok, model: Model, prefix: number[], suffix: number[], injection: number) {
     this.tokenizer = tokenizer;
     this.model = model;
-    this.cls = cls;
-    this.sep = sep;
-    this.pad = pad;
+    this.prefix = prefix;
+    this.suffix = suffix;
+    this.injection = injection;
   }
 
-  /** Load from a local directory laid out by models/fetch.sh. Never downloads. */
-  static async load(dir: string): Promise<Classifier> {
+  /** Load from a local directory (see model.ts). Never downloads. */
+  static async load(dir: string): Promise<AccurateClassifier> {
     env.allowRemoteModels = false;
     env.localModelPath = `${dirname(dir)}/`;
     const id = basename(dir);
     const tokenizer = await AutoTokenizer.from_pretrained(id, { local_files_only: true });
-    const model = await AutoModelForSequenceClassification.from_pretrained(id, {
-      local_files_only: true,
-      dtype: "fp32",
-    });
-    const [cls, sep, pad] = tokenizer.convert_tokens_to_ids(["[CLS]", "[SEP]", "[PAD]"]) as number[];
-    if (cls == null || sep == null || pad == null) throw new Error("tokenizer lacks [CLS]/[SEP]/[PAD]");
-    return new Classifier(tokenizer, model, cls, sep, pad);
+    const model = await AutoModelForSequenceClassification.from_pretrained(id, { local_files_only: true, dtype: "q8" });
+    // Learn the special-token framing the tokenizer adds around a sequence.
+    const plain = tokenizer.encode("hello world", { add_special_tokens: false }) as number[];
+    const framed = tokenizer.encode("hello world", { add_special_tokens: true }) as number[];
+    const at = framed.indexOf(plain[0]);
+    if (at < 0) throw new Error("cannot determine tokenizer framing");
+    const labels = (model.config as unknown as { id2label?: Record<string, string> }).id2label ?? {};
+    const injection = Number(Object.keys(labels).find((k) => labels[k].toUpperCase() === "INJECTION") ?? 1);
+    return new AccurateClassifier(tokenizer, model, framed.slice(0, at), framed.slice(at + plain.length), injection);
   }
 
   /** Highest INJECTION probability over all windows of `text`. */
-  async score(text: string, window = DEFAULT_WINDOW): Promise<number> {
-    const w = Math.min(Math.max(window, 8), MAX_WINDOW);
-    const stride = Math.max(1, Math.floor(w / 2));
-    const ids: number[] = this.tokenizer.encode(text, { add_special_tokens: false });
+  async score(text: string): Promise<number> {
+    const ids = this.tokenizer.encode(text, { add_special_tokens: false }) as number[];
+    const w = WINDOW - this.prefix.length - this.suffix.length;
+    const step = WINDOW - OVERLAP;
     let best = 0;
-    for (let start = 0; ; start += stride) {
+    for (let start = 0; ; start += step) {
       const end = Math.min(start + w, ids.length);
-      best = Math.max(best, await this.scoreWindow(ids.slice(start, end)));
+      best = Math.max(best, await this.scoreWindow([...this.prefix, ...ids.slice(start, end), ...this.suffix]));
       if (end >= ids.length) break;
     }
     return best;
   }
 
-  private async scoreWindow(content: number[]): Promise<number> {
-    const seq = [this.cls, ...content, this.sep];
-    const used = seq.length;
-    while (seq.length < SEQ_LEN) seq.push(this.pad);
-    const mask = seq.map((_, i) => (i < used ? 1 : 0));
-    const t = (vals: number[]) => new Tensor("int64", BigInt64Array.from(vals.map(BigInt)), [1, SEQ_LEN]);
-    const out = await this.model({
-      input_ids: t(seq),
-      attention_mask: t(mask),
-      token_type_ids: t(seq.map(() => 0)),
-    });
-    const [a, b] = out.logits.data as Float32Array;
-    const m = Math.max(a, b);
-    const ea = Math.exp(a - m);
-    const eb = Math.exp(b - m);
-    return eb / (ea + eb);
+  private async scoreWindow(seq: number[]): Promise<number> {
+    const t = (vals: number[]) => new Tensor("int64", BigInt64Array.from(vals.map(BigInt)), [1, seq.length]);
+    const out = await this.model({ input_ids: t(seq), attention_mask: t(seq.map(() => 1)) });
+    const logits = Array.from(out.logits.data as Float32Array);
+    const m = Math.max(...logits);
+    const exps = logits.map((l) => Math.exp(l - m));
+    return exps[this.injection] / exps.reduce((a, b) => a + b, 0);
   }
+}
+
+export type ModelChoice = "fast" | "accurate";
+export type ScoringModel = { threshold: number; score(text: string): Promise<number> };
+
+export async function loadClassifier(choice: ModelChoice, dir: string): Promise<ScoringModel> {
+  if (choice === "fast") return (await import("./classifier-fast.ts")).FastClassifier.load(dir);
+  return AccurateClassifier.load(dir);
 }
