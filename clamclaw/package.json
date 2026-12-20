@@ -40,7 +40,8 @@
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.json",
     "test": "node --test 'test/**/*.test.ts'",
-    "prepack": "[ -f models/bert-tiny-injection-detector/onnx/model.onnx ] || ./models/fetch.sh; npm run build"
+    "prepack": "[ -f models/bert-tiny-injection-detector/onnx/model.onnx ] || ./models/fetch.sh; npm run build",
+    "prepublishOnly": "npm test"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
@@ -74,5 +75,8 @@
       "openclawVersion": "2026.12.13",
       "pluginSdkVersion": "2026.12.13"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

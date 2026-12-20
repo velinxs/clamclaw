@@ -109,13 +109,21 @@ From the demo. Left: the agent tried to mail someone who isn't a peer, and the e
 Needs Node 24.16+, OpenClaw 2026.12.13+, OpenShell 0.1.9 and Docker. One package gives you both parts: the OpenClaw plugin and the `clamclaw` command for the host.
 
 ```bash
+npm install -g @velinxs/clamclaw                                        # the clamclaw command
+openclaw plugins install npm:@velinxs/clamclaw --accept-capabilities    # the plugin
+openclaw plugins install @openclaw/openshell-sandbox                    # NVIDIA's OpenShell sandbox plugin
+PKG="$(npm root -g)/@velinxs/clamclaw"
+docker build -t clamclaw-agent:mail -f "$PKG/openshell/agent-image/Dockerfile.mail" "$PKG"   # sandbox image
+```
+
+The package includes the classifier model. From a source checkout instead:
+
+```bash
 git clone https://github.com/velinxs/clamclaw && cd clamclaw/clamclaw
 npm ci --legacy-peer-deps && npm run build
-./models/fetch.sh          # classifier model (packed releases include it)
+./models/fetch.sh          # classifier model
 npm link                   # the clamclaw command
 openclaw plugins install . --accept-capabilities
-openclaw plugins install @openclaw/openshell-sandbox
-docker build -t clamclaw-agent:mail -f openshell/agent-image/Dockerfile.mail .
 ```
 
 ## Usage
@@ -128,11 +136,11 @@ clamclaw mail card                                   # share your card and finge
 clamclaw mail peer add https://alice.example --fingerprint <alice-fingerprint>
 ```
 
-**2. Hook clamclaw into OpenShell.** Generate the sandbox policy, create the middleware certificate, append `openshell/gateway-middleware.toml` to the OpenShell gateway config, and start the middleware before the gateway.
+**2. Hook clamclaw into OpenShell.** Generate the sandbox policy, create the middleware certificate, append `$PKG/openshell/gateway-middleware.toml` to the OpenShell gateway config, and start the middleware before the gateway.
 
 ```bash
 clamclaw mail policy > ~/.openclaw/clamclaw-policy.yaml
-./openshell/create-middleware-cert.sh
+bash "$PKG/openshell/create-middleware-cert.sh"
 clamclaw mail middleware
 ```
 

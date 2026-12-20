@@ -6,11 +6,20 @@ An NVIDIA OpenShell supervisor middleware and an OpenClaw plugin, in one package
 
 clamclaw is one package with two parts: the OpenClaw plugin, and the `clamclaw` command you run on the host for mail setup and the OpenShell middleware. Install both from the same package (Node 24.16+, OpenShell 0.1.9, Docker). The classifier model is included.
 
-From a packed or published package:
+From npm:
 
 ```bash
-openclaw plugins install npm-pack:./velinxs-clamclaw-0.1.0.tgz --accept-capabilities   # the plugin
-npm install -g ./velinxs-clamclaw-0.1.0.tgz   # the clamclaw command
+npm install -g @velinxs/clamclaw                                       # the clamclaw command
+openclaw plugins install npm:@velinxs/clamclaw --accept-capabilities   # the plugin
+```
+
+The installed package folder, `$(npm root -g)/@velinxs/clamclaw`, also holds the OpenShell files used below (`openshell/`).
+
+From a packed tarball (`npm pack`):
+
+```bash
+npm install -g ./velinxs-clamclaw-0.1.0.tgz
+openclaw plugins install npm-pack:./velinxs-clamclaw-0.1.0.tgz --accept-capabilities
 ```
 
 From a source checkout:
