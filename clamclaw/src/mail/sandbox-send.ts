@@ -1,3 +1,6 @@
+// The sandbox side of `clamclaw mail send`: reads the markdown (32 KiB max,
+// 16 recipients max) and POSTs it to /submit with curl, through OpenShell.
+
 import { constants, closeSync, openSync, readSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 

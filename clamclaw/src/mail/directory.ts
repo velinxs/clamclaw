@@ -1,3 +1,6 @@
+// Optional LDAP directory: publish signed address cards in labeledURI and sync
+// peers from them, verifying every card before anything is changed.
+
 import { execFile } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { promisify } from 'node:util';

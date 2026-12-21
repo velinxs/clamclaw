@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// The `clamclaw` command inside the sandbox image: only `clamclaw mail send`.
 import { sandboxSend } from './mail/sandbox-send.ts';
 
 const [mail, send, ...args] = process.argv.slice(2);

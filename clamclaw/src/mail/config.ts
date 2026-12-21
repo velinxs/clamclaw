@@ -1,3 +1,6 @@
+// The mailbox: mail.json, signed public address cards, and peers added by URL
+// after a fingerprint check.
+
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { homedir } from "node:os";

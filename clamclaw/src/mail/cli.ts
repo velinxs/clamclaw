@@ -1,3 +1,6 @@
+// `clamclaw mail ...`: mailbox setup, peers, sending, inbox, and running the
+// mail server (serve) or the OpenShell middleware (middleware).
+
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';

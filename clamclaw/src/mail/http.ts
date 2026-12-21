@@ -1,3 +1,5 @@
+// Reads a JSON response body with a size limit.
+
 export async function readJsonLimited(response: Response, limit = 8192): Promise<unknown> {
   const reader = response.body?.getReader();
   if (!reader) throw new Error('empty response');

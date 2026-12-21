@@ -41,9 +41,9 @@ export const MAX_MAIL = 1024 * 1024;
 /** Unknown senders get strict (classifier) scanning, which costs CPU: keep their mail small. */
 export const MAX_UNKNOWN_MAIL = 64 * 1024;
 const RATE_PER_MIN = 60;
-// RFC 3339 as OpenFused (chrono) and JavaScript emit it; rejects free-form dates.
+// RFC 3339 timestamps as JavaScript emits them; rejects free-form dates.
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
-const MAX_SKEW_MS = 600_000; // OpenFused rejects messages more than 10 minutes off
+const MAX_SKEW_MS = 600_000; // reject messages more than 10 minutes off
 
 const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64);
 const count = (dir: string, ext: string) => {

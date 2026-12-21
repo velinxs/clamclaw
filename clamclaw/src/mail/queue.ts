@@ -1,3 +1,6 @@
+// Local mail submission (127.0.0.1:8444) and the durable outbox: one encrypted
+// envelope per recipient, retried with backoff until the peer accepts it.
+
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'node:http';

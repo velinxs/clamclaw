@@ -1,4 +1,5 @@
-// Admin record of every prompt injection clamclaw catches.
+// Admin record of every prompt injection clamclaw catches and every risky tool
+// call the action guard stops.
 //
 // Always on: one line per incident appended to a plain log file
 //   CLAMCLAW_INCIDENT_LOG     path (default <store>/incidents.log)

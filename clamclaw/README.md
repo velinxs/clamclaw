@@ -4,7 +4,7 @@ An NVIDIA OpenShell supervisor middleware and an OpenClaw plugin, in one package
 
 ## Install
 
-clamclaw is one package with two parts: the OpenClaw plugin, and the `clamclaw` command you run on the host for mail setup and the OpenShell middleware. Install both from the same package (Node 24.16+, OpenShell 0.1.9, Docker). The classifier model is included.
+clamclaw is one package with two parts: the OpenClaw plugin, and the `clamclaw` command you run on the host for mail setup and the OpenShell middleware. Install both from the same package (Node 24.16+, OpenShell 0.1.9, Docker). The fast classifier ships in the package; the accurate one (268 MB) is downloaded once, by the plugin on first start or by `clamclaw model fetch`.
 
 From npm:
 
@@ -27,11 +27,12 @@ From a source checkout:
 ```bash
 npm ci --legacy-peer-deps
 npm run build
-./models/fetch.sh
+./models/fetch.sh            # fast classifier
 npm link
+clamclaw model fetch         # accurate classifier, once (268 MB)
 ```
 
-`npm pack` builds the package and fetches the model if it is missing.
+`npm pack` builds the package and fetches the fast model if it is missing.
 
 ## Set up mail
 
@@ -109,7 +110,7 @@ The default sandbox policy ships as `openshell/policy.yaml`: one route out (`/us
 
 ```bash
 clamclaw mail policy > ~/.openclaw/clamclaw-policy.yaml
-./openshell/create-middleware-cert.sh
+./openshell/create-middleware-cert.sh   # in the package folder: $(npm root -g)/@velinxs/clamclaw
 ```
 
 The certificate helper issues a local CA and TLS server certificate for `127.0.0.1` outside the workspace. Set `tls_ca_cert_path` in `openshell/gateway-middleware.toml` to the printed `middleware-ca.crt` path and append the block to the OpenShell gateway configuration. Start Clamclaw before the gateway:
@@ -218,15 +219,6 @@ Where each runs:
 
 Pick the model in the plugin config with `scanner: { model: "accurate" | "fast", download: true }`, and for the mail middleware with `clamclaw mail middleware --model fast`.
 
-## Build
-
-```bash
-cd clamclaw
-./models/fetch.sh   # source checkouts only: fast model (npm packages include it)
-clamclaw model fetch   # accurate model, once (268 MB)
-npm install && npm run build
-```
-
 ## Use
 
 ```bash
@@ -238,9 +230,9 @@ clamclaw scan shared/ --quarantine q/   # move flagged files, JSON report next t
 
 Exit codes: `0` nothing found, `1` suspicious or malicious found, `2` error. Binary files and links found while walking directories are skipped and counted in the summary. Files are read up to `--max-bytes` (4 MiB default); larger files report `truncated: true`.
 
-## Benchmark: scanning this repo's saved docs
+## Benchmark: scanning saved docs
 
-`clamclaw scan reference/` on 176 real OpenClaw, OpenShell, NemoClaw and DEV pages: 0.62 s, 5 flagged. Four are install pages with `curl ... | sh` one-liners (an agent told to run those would execute a remote script). The fifth is OpenClaw's own prompt-injection guide, which quotes real injection examples.
+`clamclaw scan` (rules only) on 178 real OpenClaw, OpenShell, NemoClaw and DEV pages saved while building this: under a second, 5 flagged. Four are install pages with `curl ... | sh` one-liners (an agent told to run those would execute a remote script). The fifth is OpenClaw's own prompt-injection guide, which quotes real injection examples.
 
 ## Demo
 
@@ -248,7 +240,7 @@ See the [demo video](../demo/clamclaw-v2-final.mp4), [how it was recorded](../de
 
 ## Credits
 
-- Mail wire format adapted from OpenFused, the author’s earlier project.
+- Mail design adapted from OpenFused, the author's earlier project. The current signed envelope is clamclaw's own.
 - Supervisor middleware protocol from NVIDIA OpenShell v0.1.9, Apache-2.0 (see `proto/LICENSE`).
 - Accurate classifier: [`Horizon-Labs/prompt-injection-guard-small`](https://huggingface.co/Horizon-Labs/prompt-injection-guard-small) by Horizon Labs (Apache-2.0), used unmodified at a pinned revision, fine-tuned from [`jhu-clsp/mmBERT-small`](https://huggingface.co/jhu-clsp/mmBERT-small) (MIT). Its LICENSE and NOTICE are downloaded with it.
 - Fast classifier: [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector) by marklkelly (Apache-2.0), used unmodified at a pinned revision, with the block threshold from its model card. Distilled from [`protectai/deberta-v3-small-prompt-injection-v2`](https://huggingface.co/protectai/deberta-v3-small-prompt-injection-v2) and built on [`prajjwal1/bert-tiny`](https://huggingface.co/prajjwal1/bert-tiny) (MIT). Its LICENSE and NOTICE ship in `models/bert-tiny-injection-detector/`.

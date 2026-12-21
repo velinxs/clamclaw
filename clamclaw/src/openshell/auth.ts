@@ -1,3 +1,6 @@
+// Checks OpenShell's gateway-signed JWT on every middleware call: pinned key,
+// issuer, audience, expiry and caller kind (gateway or a sandbox supervisor).
+
 import { createPublicKey, verify, type KeyObject } from 'node:crypto';
 import type { Metadata } from '@grpc/grpc-js';
 

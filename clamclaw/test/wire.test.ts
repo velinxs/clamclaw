@@ -8,7 +8,7 @@ import { decryptMessage, fingerprint, generateKeys, loadKeys, signAndEncrypt, si
 
 const store = () => mkdtempSync(join(tmpdir(), "clamclaw-keys-"));
 
-test("keys use the OpenFused .keys layout", async () => {
+test("keys are stored in the .keys layout", async () => {
   const dir = store();
   const k = await generateKeys(dir);
   assert.match(readFileSync(join(dir, ".keys/public.key"), "utf8").trim(), /^[0-9a-f]{64}$/);
@@ -58,7 +58,7 @@ test("encrypt-then-sign round trip; signature covers the ciphertext", async () =
   await assert.rejects(decryptMessage(await loadKeys(bobDir), corrupt));
 });
 
-test("fingerprint matches OpenFused sha256_fingerprint_short", () => {
+test("short key id is the first 4 bytes of SHA-256", () => {
   // sha256("abc") = ba7816bf...
   assert.equal(fingerprint("abc"), "ba7816bf");
 });

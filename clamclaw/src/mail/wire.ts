@@ -1,3 +1,6 @@
+// Mail keys and envelopes: Ed25519 signing keys and age encryption keys in
+// <store>/.keys, and the versioned envelope that signs every field.
+
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -130,7 +133,7 @@ export function refreshMessage(keys: Keys, m: SignedMessage): SignedMessage {
   return { ...updated, signature: sign(null, signaturePayload(updated), keys.signing).toString("base64") };
 }
 
-/** OpenFused sha256_fingerprint_short: lowercase hex of the first 4 bytes of SHA-256 of the input string. */
+/** Short key id (the `sender_id` shown on mail): lowercase hex of the first 4 bytes of SHA-256 of the input. */
 export function fingerprint(publicKeyHex: string): string {
   return createHash("sha256").update(publicKeyHex).digest("hex").slice(0, 8);
 }

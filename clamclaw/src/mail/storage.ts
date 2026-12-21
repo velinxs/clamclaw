@@ -1,3 +1,6 @@
+// Mail storage on the host: the store must sit outside the agent workspace,
+// and files are written atomically without following symlinks.
+
 import { constants, closeSync, mkdirSync, openSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, join, relative, sep } from 'node:path';

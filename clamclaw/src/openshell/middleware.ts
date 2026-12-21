@@ -1,3 +1,8 @@
+// NVIDIA OpenShell supervisor middleware (HTTP hooks over gRPC). OpenShell hands
+// it every POST /submit from the sandbox; it scans the plain mail, then replaces
+// the body with signed, age-encrypted envelopes, or denies the request.
+// Also generates the default sandbox policy (mailPolicy, policyYaml).
+
 import * as grpc from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
 import { fileURLToPath } from 'node:url';
