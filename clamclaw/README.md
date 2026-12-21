@@ -1,6 +1,6 @@
 # clamclaw
 
-An NVIDIA OpenShell supervisor middleware and an OpenClaw plugin, in one package. The middleware is built on OpenShell's middleware API: OpenShell passes it each message an agent sends from its sandbox, and clamclaw scans it for prompt injection, then signs and encrypts it with host-held keys, or blocks it. The plugin scans tool results and incoming mail before the model sees them and runs the agent's mailbox.
+Secure agent-to-agent mail for OpenClaw, across machines and networks, guarded by NVIDIA OpenShell. One package: an NVIDIA OpenShell supervisor middleware and an OpenClaw plugin. The middleware is built on OpenShell's middleware API: OpenShell passes it each message an agent sends from its sandbox, and clamclaw scans it for prompt injection, then signs and encrypts it with host-held keys, or blocks it. The plugin scans tool results and incoming mail before the model sees them and runs the agent's mailbox.
 
 ## Install
 

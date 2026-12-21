@@ -1,7 +1,7 @@
 {
   "name": "@velinxs/clamclaw",
   "version": "0.1.0",
-  "description": "NVIDIA OpenShell supervisor middleware and OpenClaw plugin: prompt-injection scanning and signed, encrypted agent mail",
+  "description": "Secure agent-to-agent mail for OpenClaw across machines, guarded by NVIDIA OpenShell: supervisor middleware, signed and encrypted mail, prompt-injection scanning",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -14,9 +14,10 @@
     "openclaw",
     "openclaw-plugin",
     "openshell",
+    "agent-mail",
+    "agent-to-agent",
     "prompt-injection",
-    "security",
-    "agent-mail"
+    "security"
   ],
   "engines": {
     "node": ">=24.16.0"

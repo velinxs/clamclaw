@@ -5,7 +5,7 @@ import { registerClamclaw, type PluginApiLike } from "./plugin-core.ts";
 export default definePluginEntry({
   id: "clamclaw",
   name: "clamclaw",
-  description: "Prompt-injection scanning for tool results, an action guard for risky tool calls, and a signed, encrypted agent mailbox.",
+  description: "Secure agent-to-agent mail for OpenClaw, guarded by NVIDIA OpenShell, with prompt-injection scanning of mail and tool results and an action guard for risky tool calls.",
   register(api) {
     registerClamclaw(api as unknown as PluginApiLike);
   },
