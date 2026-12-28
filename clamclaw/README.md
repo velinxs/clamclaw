@@ -18,9 +18,9 @@ The installed package folder, `$(npm root -g)/@velinxs/clamclaw`, also holds the
 From the [GitHub release](https://github.com/velinxs/clamclaw/releases) tarball, or one you build with `npm pack`:
 
 ```bash
-curl -LO https://github.com/velinxs/clamclaw/releases/download/v0.1.0/velinxs-clamclaw-0.1.0.tgz
-npm install -g ./velinxs-clamclaw-0.1.0.tgz
-openclaw plugins install npm-pack:./velinxs-clamclaw-0.1.0.tgz --accept-capabilities
+curl -LO https://github.com/velinxs/clamclaw/releases/download/v0.1.1/velinxs-clamclaw-0.1.1.tgz
+npm install -g ./velinxs-clamclaw-0.1.1.tgz
+openclaw plugins install npm-pack:./velinxs-clamclaw-0.1.1.tgz --accept-capabilities
 ```
 
 From a source checkout:

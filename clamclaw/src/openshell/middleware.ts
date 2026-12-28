@@ -51,7 +51,7 @@ export function createMailMiddleware(options: Options): grpc.Server {
         cb({ code: grpc.status.FAILED_PRECONDITION, message: 'incompatible OpenShell middleware protocol' });
         return;
       }
-      cb(null, { name: 'clamclaw', expected_audience: options.auth ? MIDDLEWARE_AUDIENCE : '', service_version: '0.1.0', bindings: [{ operation: 'SUPERVISOR_MIDDLEWARE_OPERATION_HTTP_REQUEST', phase: PHASE, max_payload_bytes: MAX_PAYLOAD }], extension: { protocol_version: { major: 1, minor: 0 }, implementation_name: 'clamclaw', implementation_version: '0.1.0', supported_capabilities: supported, required_capabilities: supported } });
+      cb(null, { name: 'clamclaw', expected_audience: options.auth ? MIDDLEWARE_AUDIENCE : '', service_version: '0.1.1', bindings: [{ operation: 'SUPERVISOR_MIDDLEWARE_OPERATION_HTTP_REQUEST', phase: PHASE, max_payload_bytes: MAX_PAYLOAD }], extension: { protocol_version: { major: 1, minor: 0 }, implementation_name: 'clamclaw', implementation_version: '0.1.1', supported_capabilities: supported, required_capabilities: supported } });
     },
     validateConfig(call: grpc.ServerUnaryCall<{ config?: { fields?: object } }, object>, cb: grpc.sendUnaryData<object>) {
       if (options.auth && !authorized(options.auth, call.metadata, 'gateway', MIDDLEWARE_AUDIENCE)) return cb({ code: grpc.status.UNAUTHENTICATED, message: 'invalid OpenShell credential' });
