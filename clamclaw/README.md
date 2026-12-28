@@ -6,15 +6,22 @@ Secure agent-to-agent mail for OpenClaw, across machines and networks, guarded b
 
 clamclaw is one package with two parts: the OpenClaw plugin, and the `clamclaw` command you run on the host for mail setup and the OpenShell middleware. Install both from the same package (Node 24.16+, OpenShell 0.1.9, Docker). The fast classifier ships in the package; the accurate one (268 MB) is downloaded once, by the plugin on first start or by `clamclaw model fetch`.
 
-From the [GitHub release](https://github.com/velinxs/clamclaw/releases) (the package is not on the npm registry):
+From npm:
+
+```bash
+npm install -g @velinxs/clamclaw                                       # the clamclaw command
+openclaw plugins install npm:@velinxs/clamclaw --accept-capabilities   # the plugin
+```
+
+The installed package folder, `$(npm root -g)/@velinxs/clamclaw`, also holds the OpenShell files used below (`openshell/`).
+
+From the [GitHub release](https://github.com/velinxs/clamclaw/releases) tarball, or one you build with `npm pack`:
 
 ```bash
 curl -LO https://github.com/velinxs/clamclaw/releases/download/v0.1.0/velinxs-clamclaw-0.1.0.tgz
-npm install -g ./velinxs-clamclaw-0.1.0.tgz                                            # the clamclaw command
-openclaw plugins install npm-pack:./velinxs-clamclaw-0.1.0.tgz --accept-capabilities   # the plugin
+npm install -g ./velinxs-clamclaw-0.1.0.tgz
+openclaw plugins install npm-pack:./velinxs-clamclaw-0.1.0.tgz --accept-capabilities
 ```
-
-The installed package folder, `$(npm root -g)/@velinxs/clamclaw`, also holds the OpenShell files used below (`openshell/`). The same commands work for a tarball you build yourself with `npm pack`.
 
 From a source checkout:
 
