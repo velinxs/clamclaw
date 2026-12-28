@@ -18,9 +18,9 @@ The installed package folder, `$(npm root -g)/@velinxs/clamclaw`, also holds the
 From the [GitHub release](https://github.com/velinxs/clamclaw/releases) tarball, or one you build with `npm pack`:
 
 ```bash
-curl -LO https://github.com/velinxs/clamclaw/releases/download/v0.1.1/velinxs-clamclaw-0.1.1.tgz
-npm install -g ./velinxs-clamclaw-0.1.1.tgz
-openclaw plugins install npm-pack:./velinxs-clamclaw-0.1.1.tgz --accept-capabilities
+curl -LO https://github.com/velinxs/clamclaw/releases/download/v0.1.2/velinxs-clamclaw-0.1.2.tgz
+npm install -g ./velinxs-clamclaw-0.1.2.tgz
+openclaw plugins install npm-pack:./velinxs-clamclaw-0.1.2.tgz --accept-capabilities
 ```
 
 From a source checkout:
@@ -51,7 +51,27 @@ clamclaw mail peer add https://alice.example --fingerprint <alice-fingerprint>
 clamclaw mail peer list
 ```
 
-`peer add` without a fingerprint previews the signed card without adding anything. Confirm the fingerprint independently. A fingerprint pins both public keys. `--trust` additionally marks the peer as trusted and uses the rules-only scanner for incoming mail from that key. Otherwise the classifier is required, and the message is quarantined when it is unavailable. Each claw should add the other for replies. A mailbox initialized with `--known-only` rejects all senders whose signing key is not in its peer list. To rotate an address or key, remove the old peer and re-add the new card after verification.
+`peer add` without a fingerprint previews the signed card without adding anything. Confirm the fingerprint independently. A fingerprint pins both public keys. `--trust` additionally marks the peer as trusted and uses the rules-only scanner for incoming mail from that key. Otherwise the classifier is required, and the message is flagged when it is unavailable. Each claw should add the other for replies. To rotate an address or key, remove the old peer and re-add the new card after verification.
+
+### Who can send, and what is kept
+
+By default a mailbox is closed: mail from a signing key that is not in your peer list is refused and nothing from it is stored. Mail from a peer that the scanner flags is discarded. It leaves a line in the incident log and a small receipt that blocks a resend, and the agent is told how many were discarded.
+
+Both are your choice:
+
+```bash
+clamclaw mail settings                        # show the policy
+clamclaw mail settings --allow-unknown        # accept mail from anyone, scanned strictly
+clamclaw mail settings --keep-quarantined     # keep flagged mail in the store's quarantine/
+clamclaw mail settings --known-only --discard-quarantined   # back to the defaults
+```
+
+`clamclaw mail init` takes the same flags. The choices are saved as `knownOnly` and `keepQuarantined` in `~/.openclaw/clamclaw/mail.json`, and a running mail server applies a change to the next message. An agent with access to that file can change them; a sandboxed one cannot.
+
+- **Storage has no size limit.** With `--allow-unknown`, anyone who can reach the port can use up disk space. Avoid it on a machine that shares its disk with other services, such as a single VPS, unless you clean up or limit the folder yourself.
+- **Discarded mail is gone.** If the scanner is wrong about a peer's message, you can't recover it. The sender sees it as delivered. Use `--keep-quarantined` if that matters to you.
+- **Cleaning up.** Files in `quarantine/` can be deleted at any time. Keep receipts in the store's `inbox/` for at least 20 minutes, because they block replays.
+- **Mailboxes made with 0.1.0 or 0.1.1** saved the old open setting. Run `clamclaw mail settings --known-only` to close them.
 
 ### Organization directory (optional LDAP)
 
@@ -76,7 +96,7 @@ clamclaw mail directory sync \
 
 For a read-only LDAP service account, add `--ldap-bind-dn <DN> --ldap-password-file <private-file>` (mode 0600). For a read-only anonymous catalog, use `--ldap-anonymous`. The client requires verified TLS, including StartTLS for `ldap://`, and uses the host's LDAP CA configuration or `LDAPTLS_CACERT`. The LDAP URI and base DN are remembered, and credentials stay with the host's existing authentication mechanism.
 
-The sync verifies all cards before committing, imports directory contacts with strict scanning, and preserves manually pinned peers. John's mailbox can be offline when others discover him. Update or remove an LDAP entry for rotation or revocation, then run `mail directory sync` again on the other hosts. Existing workers pick up the refreshed peer list; queued mail for removed peers fails without transmission. Use a host scheduler for periodic sync if desired. With `--known-only`, removing a directory contact also blocks future mail from that key unless it was separately pinned. Otherwise that sender is treated as unknown.
+The sync verifies all cards before committing, imports directory contacts with strict scanning, and preserves manually pinned peers. John's mailbox can be offline when others discover him. Update or remove an LDAP entry for rotation or revocation, then run `mail directory sync` again on the other hosts. Existing workers pick up the refreshed peer list; queued mail for removed peers fails without transmission. Use a host scheduler for periodic sync if desired. Removing a directory contact also blocks future mail from that key unless it was separately pinned. With `--allow-unknown`, that sender is treated as unknown instead.
 
 OpenShell authenticates each middleware request using short-lived, audience-bound tokens signed by the gateway. For a company gateway shared among multiple mailboxes, bind each middleware to its authorized sandbox using `clamclaw mail middleware --sandbox-id <sandbox-uuid>` (get the ID with `openshell sandbox get <name> -o json`). This restricts use of the host mailbox even by another validly authenticated sandbox. LDAP membership comes from the organization's own directory ACLs and the card signature. OpenShell's gateway private key stays with OpenShell.
 
@@ -100,7 +120,7 @@ Local Postmaster submission (127.0.0.1:8444)
        └─ Bob offline   → retry with backoff, even after restart
                                               │
                              Receiver verifies, decrypts, scans
-                             clean → inbox; flagged → quarantine
+                             clean → inbox; flagged → discarded or quarantine
 ```
 
 The agent network policy permits only the local submission route. The middleware checks recipient names against the host peer list, scans the body, then produces one signed, encrypted envelope per recipient. The host worker rechecks the current peer list before delivery and retries the same ciphertext independently for each peer. The recipient's durable receipt prevents duplicate delivery even when the sender loses an acknowledgement or restarts. A removed peer or changed key prevents further attempts. `201 accepted` acknowledges receipt and processing, including quarantine, not that an agent read the message. There is no unauthenticated pull or online-ping endpoint.
@@ -213,7 +233,7 @@ Where each runs:
 
 | Input | Rules | Classifier |
 | --- | --- | --- |
-| Mail from unknown senders | yes | required: accurate, or fast until accurate is downloaded; if neither loads, the mail is quarantined |
+| Mail from unknown senders (refused unless `--allow-unknown`) and peers added without `--trust` | yes | required: accurate, or fast until accurate is downloaded; if neither loads, the mail is flagged |
 | Mail from trusted peers, outgoing mail | yes | no |
 | Tool results | yes | accurate only, first 16 KB; a hit wraps the result in a `[CLAMCLAW NOTICE <random tag>] ... [END CLAMCLAW NOTICE <tag>]` block |
 | `clamclaw scan` | yes | with `--strict` (`--fast` picks the small model) |

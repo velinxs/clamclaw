@@ -28,6 +28,8 @@ async function setup() {
     bind: "127.0.0.1",
     engine: new Engine({ rules: RuleSet.defaultRules(), model: "fast", modelDir: haveModel ? MODEL_DIR : undefined }),
     peers: [{ name: "alice", publicKey: alice.publicKey, encryptionKey: alice.encryptionKey, trusted: true }],
+    // This suite covers stranger and quarantine handling, so both are switched on.
+    getPolicy: () => ({ knownOnly: false, keepQuarantined: true }),
     incidents: incidentsFromEnv(store, () => {}, {}),
   };
   let pm = await startPostmaster(opts);

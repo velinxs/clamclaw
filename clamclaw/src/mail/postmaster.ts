@@ -3,10 +3,13 @@
 // POST /inbox  versioned Clamclaw signed, age-encrypted envelope
 // GET /config   signed public address card
 //
-// No LLM here. Order of checks: size, JSON, signature, freshness, replay,
-// decrypt, scan. Clean mail is rendered as markdown into <workspace>/inbox/;
-// flagged mail goes to <store>/quarantine/ and is never written to the workspace.
-// The sender gets 201 either way, so an attacker cannot probe the scanner.
+// No LLM here. Order of checks: size, JSON, signature, freshness,
+// known sender, replay, decrypt, scan. Mail from a key that is not in the peer list is
+// refused with 403 unless the owner turned knownOnly off. Clean mail is rendered
+// as markdown into <workspace>/inbox/. Flagged mail is never written to the
+// workspace: it is thrown away, or kept in <store>/quarantine/ when
+// keepQuarantined is on. A sender who gets as far as the scan gets 201 either
+// way, so an attacker cannot probe the scanner.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -14,7 +17,7 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { prepareMailStorage, publishFile } from "./storage.ts";
 import type { Incidents } from "../incidents.ts";
-import { addressCard, cardFingerprint } from "./config.ts";
+import { addressCard, cardFingerprint, type MailPolicy } from "./config.ts";
 import type { Engine, Report } from "../engine.ts";
 import { decryptMessage, fingerprint, loadKeys, messageId, verifyMessage, type Keys, type SignedMessage } from "./wire.ts";
 
@@ -29,11 +32,13 @@ export type PostmasterOptions = {
   engine: Engine;
   peers: Peer[];
   getPeers?: () => Peer[];
-  knownOnly?: boolean;
+  /** Read for every message, so changed settings apply without a restart.
+   * Without it, strangers are refused and flagged mail is thrown away. */
+  getPolicy?: () => MailPolicy;
   publicUrl?: string;
   /** One line per accepted message, for the operator's log. */
   log?: (line: string) => void;
-  /** Admin incident log for quarantined mail. */
+  /** Admin incident log for flagged mail, kept or thrown away. */
   incidents?: Incidents;
 };
 
@@ -90,6 +95,7 @@ export async function startPostmaster(opts: PostmasterOptions) {
   const inFlight = new Set<string>();
   let strictInFlight = 0;
   let activeRequests = 0;
+  let discarded = 0; // flagged messages thrown away since this server started
   // Fixed windows and a bounded table keep unauthenticated clients from
   // retaining memory indefinitely. Expired entries are pruned on demand.
   const hits = new Map<string, { start: number; count: number }>();
@@ -141,9 +147,10 @@ export async function startPostmaster(opts: PostmasterOptions) {
     const ts = Date.parse(m.timestamp);
     if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > MAX_SKEW_MS) return send(403, { error: "stale" });
 
+    const policy = opts.getPolicy?.() ?? { knownOnly: true, keepQuarantined: false };
     // Identity is the signing key, not the claimed name.
     const peer = (opts.getPeers?.() ?? opts.peers).find((p) => p.publicKey.toLowerCase() === m.publicKey.toLowerCase());
-    if (!peer && opts.knownOnly) return send(403, { error: "unknown sender" });
+    if (!peer && policy.knownOnly) return send(403, { error: "unknown sender" });
     if (peer && peer.encryptionKey !== m.encryptionKey) return send(403, { error: "sender key changed" });
     if (peer?.trusted !== true && size > MAX_UNKNOWN_MAIL) return send(413, { error: "too large for an untrusted sender" });
     const id = messageId(m);
@@ -168,17 +175,21 @@ export async function startPostmaster(opts: PostmasterOptions) {
       const why = [...new Set(report.hits.map((h) => h.rule_id))].join(", ");
       const score = report.score === null ? "" : ` classifier=${report.score.toFixed(3)}`;
       const sender = `${who}${peer?.trusted ? " (trusted)" : ""} key ${fingerprint(m.publicKey)}`;
+      const kept = report.verdict === "clean" || policy.keepQuarantined;
       if (report.verdict === "clean") {
         publishFile(dirs.inbox, `${base}.md`, render(m, text, peer, report, ts), 0o644);
         opts.log?.(`mail from ${sender}: clean, delivered to inbox/`);
       } else {
-        publishFile(dirs.quarantine, `${id}.json`, JSON.stringify({ message: m, report }, null, 2));
-        opts.log?.(`mail from ${sender}: ${report.verdict.toUpperCase()}${why ? ` [${why}]` : ""}${score}, quarantined`);
+        if (kept) publishFile(dirs.quarantine, `${id}.json`, JSON.stringify({ message: m, report }, null, 2));
+        opts.log?.(`mail from ${sender}: ${report.verdict.toUpperCase()}${why ? ` [${why}]` : ""}${score}, ${kept ? "quarantined" : "discarded"}`);
         await opts.incidents?.record({ source: "mail_in", via: "postmaster", report, text, claw: opts.name, from: peer ? peer.name : `unknown-${fingerprint(m.publicKey)}`, to: [opts.name] });
       }
       // The host-only receipt survives restart and is written only after the
       // destination is successfully materialized, so failed writes can retry.
-      publishFile(dirs.raw, `${id}.json`, JSON.stringify(m));
+      // For kept mail it holds the encrypted message. For discarded mail it only
+      // notes the time and verdict; the file name is what blocks a replay.
+      publishFile(dirs.raw, `${id}.json`, JSON.stringify(kept ? m : { discarded: true, received: new Date().toISOString(), verdict: report.verdict }));
+      if (!kept) discarded++;
       send(201, { status: "accepted", id });
     } finally { inFlight.delete(id); if (strict) strictInFlight--; }
 
@@ -203,7 +214,7 @@ export async function startPostmaster(opts: PostmasterOptions) {
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(opts.port, opts.bind, () => { server.removeListener("error", reject); resolve(); }); });
   return {
     port: (server.address() as AddressInfo).port,
-    status: () => ({ inbox: count(dirs.inbox, ".md"), quarantined: count(dirs.quarantine, ".json") }),
+    status: () => ({ inbox: count(dirs.inbox, ".md"), quarantined: count(dirs.quarantine, ".json"), discarded }),
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }

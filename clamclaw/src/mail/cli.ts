@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { sandboxSend, readMailText, recipients } from './sandbox-send.ts';
 import { engineFor } from '../engine.ts';
-import { addPeer, addressCard, defaultStore, endpoint, fetchCard, initMail, readConfig, removePeer } from './config.ts';
+import { addPeer, addressCard, defaultStore, endpoint, fetchCard, initMail, mailPolicy, readConfig, removePeer, updatePolicy } from './config.ts';
 import { startPostmaster } from './postmaster.ts';
 import { decryptMessage, loadKeys } from './wire.ts';
 import { extensionAuth } from '../openshell/auth.ts';
@@ -17,7 +17,10 @@ import { ldapCardValue, syncDirectory } from './directory.ts';
 import { enqueue, listQueue, prepareBatch, startSubmission, type DeliveryReceipt, type QueuedMail } from './queue.ts';
 import { incidentsFromEnv } from '../incidents.ts';
 
-const HELP = `clamclaw mail init <name> [--archive-sent] [--known-only] [--url <public-url>]
+const HELP = `clamclaw mail init <name> [--archive-sent] [--url <public-url>] [policy flags]
+clamclaw mail settings [policy flags]        show or change the policy
+  policy flags: --known-only (default) | --allow-unknown
+                --discard-quarantined (default) | --keep-quarantined
 clamclaw mail card [--url https://your-mailbox.example] [--ldap]
 clamclaw mail peer add <url> --fingerprint <fingerprint> [--trust]
 clamclaw mail peer list | remove <name>
@@ -28,12 +31,19 @@ clamclaw mail directory sync --ldap-uri <ldap(s)://server> --ldap-base-dn <base 
   [--ldap-bind-dn <DN> --ldap-password-file <file> | --ldap-anonymous]
 All host commands accept --store <directory>.`;
 
+/** Turns a pair of opposite flags into one answer: true if the first was given,
+ * false if the second was, undefined if neither. Both together is an error. */
+function choose(yes: boolean | undefined, no: boolean | undefined, names: string): boolean | undefined {
+  if (yes && no) throw new Error(`${names} cannot be used together`);
+  return yes ? true : no ? false : undefined;
+}
+
 export async function mail(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     store: { type: 'string', default: defaultStore() }, workspace: { type: 'string', default: join(homedir(), '.openclaw', 'workspace') },
     fingerprint: { type: 'string' }, port: { type: 'string', default: '8443' }, bind: { type: 'string', default: '127.0.0.1' },
     'middleware-port': { type: 'string', default: '50051' }, sandbox: { type: 'boolean', default: false }, model: { type: 'string', default: 'accurate' },
-    'archive-sent': { type: 'boolean', default: false }, 'known-only': { type: 'boolean', default: false }, trust: { type: 'boolean', default: false }, url: { type: 'string' }, help: { type: 'boolean' }, 'insecure-local': { type: 'boolean' }, 'tls-cert': { type: 'string' }, 'tls-key': { type: 'string' }, 'gateway-public-key': { type: 'string' }, 'gateway-id': { type: 'string' }, 'sandbox-id': { type: 'string' },
+    'archive-sent': { type: 'boolean', default: false }, 'known-only': { type: 'boolean' }, 'allow-unknown': { type: 'boolean' }, 'keep-quarantined': { type: 'boolean' }, 'discard-quarantined': { type: 'boolean' }, trust: { type: 'boolean', default: false }, url: { type: 'string' }, help: { type: 'boolean' }, 'insecure-local': { type: 'boolean' }, 'tls-cert': { type: 'string' }, 'tls-key': { type: 'string' }, 'gateway-public-key': { type: 'string' }, 'gateway-id': { type: 'string' }, 'sandbox-id': { type: 'string' },
     ldap: { type: 'boolean' }, 'ldap-uri': { type: 'string' }, 'ldap-base-dn': { type: 'string' },
     'ldap-bind-dn': { type: 'string' }, 'ldap-password-file': { type: 'string' }, 'ldap-anonymous': { type: 'boolean' },
   } });
@@ -41,8 +51,12 @@ export async function mail(argv: string[]): Promise<number> {
   const store = values.store!;
   if (!command || values.help) { console.log(HELP); return 0; }
   if (command === 'policy') { process.stdout.write(policyYaml()); return 0; }
+  // Undefined means the flag was not given: init then uses the closed default,
+  // and settings leaves that choice as it is.
+  const knownOnly = choose(values['known-only'], values['allow-unknown'], '--known-only and --allow-unknown');
+  const keepQuarantined = choose(values['keep-quarantined'], values['discard-quarantined'], '--keep-quarantined and --discard-quarantined');
   if (command === 'init' && arg) {
-    console.log(JSON.stringify(await initMail(store, arg, values.workspace!, values['archive-sent'], values['known-only'], values.url), null, 2));
+    console.log(JSON.stringify(await initMail(store, arg, values.workspace!, values['archive-sent'], knownOnly, values.url, keepQuarantined), null, 2));
     return 0;
   }
   if (command === 'peer' && arg === 'add' && file) {
@@ -72,6 +86,12 @@ export async function mail(argv: string[]): Promise<number> {
     return 0;
   }
   const config = readConfig(store);
+  if (command === 'settings') {
+    // Saves only when a flag was given; always prints the policy now in force.
+    const changed = knownOnly !== undefined || keepQuarantined !== undefined;
+    console.log(JSON.stringify(changed ? updatePolicy(store, { knownOnly, keepQuarantined }) : mailPolicy(config), null, 2));
+    return 0;
+  }
   if (command === 'peer' && arg === 'list') { console.log(JSON.stringify(config.peers, null, 2)); return 0; }
   if (command === 'peer' && arg === 'remove' && file) { removePeer(store, file); console.log(`Removed ${file}; peer list updated.`); return 0; }
   if (command === 'sync') {
@@ -135,7 +155,7 @@ export async function mail(argv: string[]): Promise<number> {
         middleware = await startMailMiddleware({ ...config, keys, engine, auth, incidents: incidentsFromEnv(store, console.error), sandboxId: values['sandbox-id'], getPeers: () => readConfig(store).peers, log: console.log }, Number(values['middleware-port']));
         console.log(`clamclaw OpenShell middleware: 127.0.0.1:${middleware.port}`);
       } else {
-        postmaster = await startPostmaster({ ...config, getPeers: () => readConfig(store).peers, storeDir: store, incidents: incidentsFromEnv(store, console.error), port: Number(values.port), bind: values.bind!, engine, log: console.log });
+        postmaster = await startPostmaster({ ...config, getPeers: () => readConfig(store).peers, getPolicy: () => mailPolicy(readConfig(store)), storeDir: store, incidents: incidentsFromEnv(store, console.error), port: Number(values.port), bind: values.bind!, engine, log: console.log });
         submission = await startSubmission(store, keys);
         console.log(`clamclaw inbox: ${values.bind}:${postmaster.port}; local submission: 127.0.0.1:${submission.port}`);
       }

@@ -10,7 +10,7 @@ import { prepareMailStorage } from "./storage.ts";
 import type { Peer } from "./postmaster.ts";
 import { generateKeys, loadKeys, validAgeRecipient, publicKeyObject, type Keys } from "./wire.ts";
 
-export type MailConfig = { name: string; workspaceDir: string; peers: Peer[]; archiveSent?: boolean; knownOnly?: boolean; publicUrl?: string; ldapDirectory?: { uri: string; baseDN: string } };
+export type MailConfig = { name: string; workspaceDir: string; peers: Peer[]; archiveSent?: boolean; knownOnly?: boolean; keepQuarantined?: boolean; publicUrl?: string; ldapDirectory?: { uri: string; baseDN: string } };
 export const defaultStore = () => join(homedir(), ".openclaw", "clamclaw");
 
 export function endpoint(value: string): URL {
@@ -39,14 +39,43 @@ export function saveConfig(store: string, config: MailConfig) {
   renameSync(temp, join(store, 'mail.json'));
 }
 
-export async function initMail(store: string, name: string, workspace: string, archiveSent = false, knownOnly = false, publicUrl?: string) {
+/** What the mail server does with senders it does not know and mail the scanner flags. */
+export type MailPolicy = {
+  /** true: refuse anyone whose signing key is not in the peer list. */
+  knownOnly: boolean;
+  /** true: keep the full flagged message in <store>/quarantine/. false: throw the message away. */
+  keepQuarantined: boolean;
+};
+
+/** Takes the mailbox settings and returns the two policy choices.
+ * A missing setting, or a value that is not exactly true or false (a typo in a
+ * hand-edited file), gives the closed choice: refuse strangers, keep nothing. */
+export function mailPolicy(config: MailConfig): MailPolicy {
+  return { knownOnly: config.knownOnly !== false, keepQuarantined: config.keepQuarantined === true };
+}
+
+/** Changes only the policy choices that are given, saves mail.json, and returns
+ * the resulting policy. A running mail server reads the file for each message,
+ * so the next message is judged by the new choices. */
+export function updatePolicy(store: string, changes: Partial<MailPolicy>): MailPolicy {
+  const config = readConfig(store);
+  if (changes.knownOnly !== undefined) config.knownOnly = changes.knownOnly;
+  if (changes.keepQuarantined !== undefined) config.keepQuarantined = changes.keepQuarantined;
+  saveConfig(store, config);
+  return mailPolicy(config);
+}
+
+/** Creates a mailbox: makes the store and workspace folders, generates keys if
+ * there are none, writes mail.json with an empty peer list, and returns the
+ * signed address card. Refuses if the mailbox already exists. */
+export async function initMail(store: string, name: string, workspace: string, archiveSent = false, knownOnly = true, publicUrl?: string, keepQuarantined = false) {
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(name)) throw new Error('invalid mailbox name');
   const url = publicUrl ? endpoint(publicUrl).origin : undefined;
   prepareMailStorage(store, workspace);
   if (existsSync(join(store, 'mail.json'))) throw new Error('mailbox already initialized');
   if (!existsSync(join(store, '.keys', 'private.key'))) await generateKeys(store);
   const keys = await loadKeys(store);
-  saveConfig(store, { name, workspaceDir: resolve(workspace), peers: [], archiveSent, knownOnly, publicUrl: url });
+  saveConfig(store, { name, workspaceDir: resolve(workspace), peers: [], archiveSent, knownOnly, keepQuarantined, publicUrl: url });
   return addressCard(name, keys, url);
 }
 

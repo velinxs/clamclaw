@@ -119,7 +119,7 @@ test('untrusted mail fails closed without classifier and known-only mode rejects
     const store = join(root, String(knownOnly));
     const workspace = join(root, `${knownOnly}-ws`);
     const receiver = await initMail(store, 'receiver', workspace, false, knownOnly);
-    const pm = await startPostmaster({ name: 'receiver', storeDir: store, workspaceDir: workspace, port: 0, bind: '127.0.0.1', knownOnly, peers: [], engine: engine() });
+    const pm = await startPostmaster({ name: 'receiver', storeDir: store, workspaceDir: workspace, port: 0, bind: '127.0.0.1', getPolicy: () => ({ knownOnly, keepQuarantined: true }), peers: [], engine: engine() });
     try {
       const envelope = await signAndEncrypt(keys, stranger.name, 'Ordinary meeting reminder.', receiver.encryptionKey);
       const response = await fetch(`http://127.0.0.1:${pm.port}/inbox`, { method: 'POST', body: JSON.stringify(envelope) });

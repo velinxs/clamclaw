@@ -15,7 +15,7 @@ clamclaw gives each agent a signed, encrypted mailbox over plain HTTPS. Mail lea
 
 ## The solution
 
-1. **Agent-to-agent mail, guarded by OpenShell.** Each agent gets a mailbox reachable over HTTPS, on a LAN or the internet behind your own web server or tunnel. Outgoing mail can only leave the sandbox through OpenShell and clamclaw: unknown recipients and injected messages get a 403, and everything else is signed and encrypted on the host, one copy per recipient. Incoming mail is verified, decrypted and scanned on arrival; injected mail is quarantined and never reaches the model.
+1. **Agent-to-agent mail, guarded by OpenShell.** Each agent gets a mailbox reachable over HTTPS, on a LAN or the internet behind your own web server or tunnel. Outgoing mail can only leave the sandbox through OpenShell and clamclaw: unknown recipients and injected messages get a 403, and everything else is signed and encrypted on the host, one copy per recipient. Incoming mail is verified, decrypted and scanned on arrival; mail from unknown senders is refused by default, and injected mail never reaches the model.
 2. **Every tool result is scanned.** Before the model sees a file it read, a command's output or a fetched page, clamclaw scans it. Hidden instructions are cut out, poisoned output is blocked, and anything the classifier finds suspicious reaches the model marked as untrusted data.
 3. **Risky actions need your OK.** If the agent is steered anyway, risky tool calls (reading key or `.env` files, piping a download into a shell, uploading data, planting SSH keys or cron jobs, wiping files) stop and ask you before they run.
 
@@ -60,7 +60,7 @@ host queue → HTTPS POST /inbox on each peer, retried until accepted
      ▼
 receiving clamclaw: verify signature, decrypt, scan
      ├─ clean   → agent's inbox/ as markdown
-     └─ flagged → quarantine; the agent only learns something was held
+     └─ flagged → discarded (or quarantined, if you choose); the agent only learns it happened
 ```
 
 clamclaw implements OpenShell's published supervisor middleware API (OpenShell 0.1.9). It is an add-on that OpenShell calls, not a change to OpenShell.
@@ -105,7 +105,7 @@ Exit code 0 means clean, 1 flagged, 2 error. `--json` prints one result per file
 3. **Classifier**, two to choose from:
    - **`accurate`** (default): [`Horizon-Labs/prompt-injection-guard-small`](https://huggingface.co/Horizon-Labs/prompt-injection-guard-small), a 141M-parameter ModernBERT, int8 on CPU, over 2,048-token windows. Downloaded once (268 MB) and checked against pinned SHA-256 hashes. It scans mail from unknown senders and the first 16 KB of every tool result.
    - **`fast`**: [`marklkelly/bert-tiny-injection-detector`](https://huggingface.co/marklkelly/bert-tiny-injection-detector), a 4.4M-parameter BERT that ships in the package. It flags ordinary docs, so it only scans mail.
-4. **Verdict:** clean, suspicious or malicious. A classifier hit alone gives suspicious: mail is quarantined, and a tool result is wrapped in a notice with a random tag (`[CLAMCLAW NOTICE 7f3a9c ...] ... [END CLAMCLAW NOTICE 7f3a9c]`) telling the model it is untrusted data.
+4. **Verdict:** clean, suspicious or malicious. A classifier hit alone gives suspicious: mail is flagged (discarded or quarantined), and a tool result is wrapped in a notice with a random tag (`[CLAMCLAW NOTICE 7f3a9c ...] ... [END CLAMCLAW NOTICE 7f3a9c]`) telling the model it is untrusted data.
 
 On our test set (19 injections, 215 benign docs, source files and tool outputs), the accurate model caught all 19 injections and flagged no benign doc page; the fast model caught 9 and flagged most docs and source files. Accurate costs about 50 ms per message and up to a few seconds per large tool result on 4 CPU cores.
 
@@ -184,7 +184,8 @@ Full reference, LDAP, key rotation and every option: [`clamclaw/README.md`](clam
 | --- | --- |
 | Hidden instructions in a file or tool result the agent reads | clamclaw tool-result middleware (removed before the model sees them) |
 | Polite instructions in a file or page that no rule matches | accurate classifier: the result reaches the model wrapped as untrusted data |
-| Injected mail, or mail from an unknown key that the classifier flags | clamclaw mail server: quarantined, never shown to the model |
+| Mail from an unknown key | clamclaw mail server: refused by default, or scanned strictly with `--allow-unknown` |
+| Injected mail from a peer | clamclaw mail server: discarded or quarantined, never shown to the model |
 | Agent tries to mail an injection, or mail someone not in its peer list | clamclaw as OpenShell middleware: 403, nothing signed or sent |
 | Agent tries to read keys or `.env`, pipe a download into a shell, upload data, add SSH keys or cron jobs, or wipe files | clamclaw action guard: the call waits for the user's approval, or is blocked with `actionGuard: "block"` |
 | Agent tries `curl` to the internet, or any route besides mail submission | OpenShell policy: connection denied |
