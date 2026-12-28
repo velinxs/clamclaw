@@ -111,12 +111,13 @@ On our test set (19 injections, 215 benign docs, source files and tool outputs),
 
 ## Install
 
-Needs Node 24.16+, OpenClaw 2026.12.13+, OpenShell 0.1.9 and Docker. One package gives you both parts: the OpenClaw plugin and the `clamclaw` command for the host.
+Needs Node 24.16+, OpenClaw 2026.12.13+, OpenShell 0.1.9 and Docker. One package gives you both parts: the OpenClaw plugin and the `clamclaw` command for the host. It is not on the npm registry; install it from the [GitHub release](https://github.com/velinxs/clamclaw/releases) tarball.
 
 ```bash
-npm install -g @velinxs/clamclaw                                        # the clamclaw command
-openclaw plugins install npm:@velinxs/clamclaw --accept-capabilities    # the plugin
-openclaw plugins install @openclaw/openshell-sandbox                    # NVIDIA's OpenShell sandbox plugin
+curl -LO https://github.com/velinxs/clamclaw/releases/download/v0.1.0/velinxs-clamclaw-0.1.0.tgz
+npm install -g ./velinxs-clamclaw-0.1.0.tgz                                               # the clamclaw command
+openclaw plugins install npm-pack:./velinxs-clamclaw-0.1.0.tgz --accept-capabilities      # the plugin
+openclaw plugins install @openclaw/openshell-sandbox                                      # NVIDIA's OpenShell sandbox plugin
 PKG="$(npm root -g)/@velinxs/clamclaw"
 docker build -t clamclaw-agent:mail -f "$PKG/openshell/agent-image/Dockerfile.mail" "$PKG"   # sandbox image
 ```
